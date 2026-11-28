@@ -163,8 +163,21 @@ export interface ImageElement extends ElementBase {
   anim?: Partial<ShapeAnim>;
 }
 
+/**
+ * A playlist key: a step number, then optional sub-levels. [8] is step 8, [8, 1] is sub-step 8.1 (after 8, before 9).
+ * Keys compare lexicographically; equal keys play together. See docs/design/play-order.md.
+ */
+export type SeqKey = number[];
+
+/** An arrow's place in the playlist: request (f), response (b, round trips only), and whether it is in the playlist. */
+export interface ArrowSeq { f?: SeqKey; b?: SeqKey; on: boolean }
+
 export interface ConnectorElement extends ElementBase {
   type: 'connector';
+  /** Stable arrow reference, e.g. A0023 (unique per document, never reused). Maintenance and future cheatsheets. */
+  ref?: string;
+  /** Playlist numbers (request and response). Absent = unnumbered: it keeps its own animation. */
+  seq?: ArrowSeq;
   start: Endpoint;
   end: Endpoint;
   bends: Point[]; // world-space user control points
@@ -274,6 +287,8 @@ export interface Page { id: string; name: string; elements: DiagramElement[] }
 
 export interface FlowDocument {
   format: 'flowsketch';
+  /** The next arrow reference number to hand out (A0001 is 1). Never goes back. */
+  arrowCounter?: number;
   schemaVersion: number;
   id: string;
   title: string;
