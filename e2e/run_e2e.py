@@ -1478,8 +1478,8 @@ def main():
             assert app.ui()['selection'] == [ask['id']], app.ui()['selection']
             page.get_by_role('button', name='Add a response step').click(); page.wait_for_timeout(120)
             ask = [e for e in app.els('connector') if e['id'] == ask['id']][0]
-            assert ask['seq']['f'] == [1] and ask['seq']['b'] == [3], ask.get('seq')  # step 2 is the answer, so 3
-            assert page.get_by_label('Response', exact=True).input_value() == '3'
+            assert ask['seq']['f'] == [1] and ask['seq']['b'] == [1, 1], ask.get('seq')  # 1.1: right after the request, before the answer at 2
+            assert page.get_by_label('Response', exact=True).input_value() == '1.1'
             L = app.doc()['animation']['duration']
             colours = app.doc()['animation']['connector']
             hi, back = colours['highlightColor'], colours['returnColor']

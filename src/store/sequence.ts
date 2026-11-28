@@ -466,12 +466,21 @@ export function fitLoopToPlay(d: FlowDocument): FlowDocument {
   return { ...d, animation: { ...d.animation, duration: Math.min(120, Math.max(1, Math.ceil(s * 10) / 10)), loop: true, seamless: true } };
 }
 
+/**
+ * The loop follows the play order automatically: fit it when there is one, and return the same document when the loop
+ * already fits (so a commit that changes nothing here adds no history step).
+ */
+export function fitLoopIfChanged(d: FlowDocument): FlowDocument {
+  const f = fitLoopToPlay(d);
+  const a = f.animation, b = d.animation;
+  return a.duration === b.duration && a.loop === b.loop && a.seamless === b.seamless ? d : f;
+}
+
 // ---- the playlist as edits happen ---------------------------------------------------------------------------------
 
 /** Does this arrow animate (its own setting, or the document's)? One that doesn't never takes a step. */
 const movesIn = (anim: AnimationSettings, c: ConnectorElement): boolean => !c.bar && resolveConnectorAnim(anim, c).mode !== 'none';
 const hasPlaylist = (els: DiagramElement[]): boolean => els.some((e) => playing(e));
-const numbersOf = (els: DiagramElement[]): Map<string, string> => new Map(els.flatMap((e) => (e.type === 'connector' ? [[e.id, JSON.stringify(e.seq ?? null)] as [string, string]] : [])));
 
 /**
  * Keep the playlist in step with an edit (the document store runs this after every edit; the rules are in
@@ -504,14 +513,8 @@ export function finishPlaylist(before: FlowDocument, after: FlowDocument): FlowD
     if (!c || c.seq || !movesIn(after.animation, c) || !hasPlaylist(els)) continue;
     els = setActive(els, e.id, true).elements;
   }
-  // did the playlist change? (by these changes or by the caller's; new arrows that stay out of it don't count)
-  const a = numbersOf(before.elements), b = numbersOf(els);
-  const changed = [...new Set([...a.keys(), ...b.keys()])].some((id) => {
-    const x = a.get(id) ?? 'null', y = b.get(id) ?? 'null';
-    return x !== y && (x !== 'null' || y !== 'null');
-  });
-  if (!changed) return els === after.elements ? after : { ...after, elements: els };
-  return fitLoopToPlay({ ...after, elements: els });
+  // the loop follows the order every time: the playlist itself, or anything that changes how long its arrows take
+  return fitLoopIfChanged(els === after.elements ? after : { ...after, elements: els });
 }
 
 /** Put arrows in the play order, or take them out (their numbers are kept). One that wouldn't animate becomes a travelling highlight. */

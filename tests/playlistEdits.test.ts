@@ -83,11 +83,11 @@ describe('the playlist as the editor changes it', () => {
     expect(setStep(play(doc, [[a[0]], [a[1]]]), a[2].id, 'b', '5').error).toMatch(/request/); // an arrow with no request step can't have a response
   });
 
-  it('a response step for a round trip: added as the first free step after the request; removed again', () => {
+  it('a response step for a round trip: added as the first free sub-step after the request; removed again', () => {
     const { doc, a } = chain(3);
     const d = play(doc, [[a[0]], [a[1]]]);
     const r = addResponse(d, a[0].id);
-    expect(el(r.doc, a[0].id).seq).toMatchObject({ f: [1], b: [3] }); // step 2 is taken, so 3
+    expect(el(r.doc, a[0].id).seq).toMatchObject({ f: [1], b: [1, 1] }); // 1.1: right after the request, before step 2
     expect(readPlaySteps(r.doc)).toEqual([[a[0].id], [a[1].id]]); // nothing shifted
     const removed = setStep(r.doc, a[0].id, 'b', '');
     expect(el(removed.doc, a[0].id).seq?.b).toBeUndefined();
@@ -108,7 +108,7 @@ describe('the playlist as the editor changes it', () => {
     expect(orderNote(el(d, a[0].id))).toBe('F: 1');
     expect(orderNote(el(d, a[1].id))).toBe('Not in the play order');
     const withResponse = addResponse({ ...d, elements: d.elements.map((e) => (e.id === a[0].id ? { ...e, startHead: 'arrow' as const } : e)) }, a[0].id);
-    expect(orderNote(el(withResponse.doc, a[0].id))).toBe('F: 1; B: 2');
+    expect(orderNote(el(withResponse.doc, a[0].id))).toBe('F: 1; B: 1.1');
     expect(orderNote(el(setInOrder(d, [a[0].id], false), a[0].id))).toBe('Out of the play order (F: 1)');
   });
 });

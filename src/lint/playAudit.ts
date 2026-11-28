@@ -3,14 +3,14 @@
 // fixes all use this one module, so they always agree. Reads the playlist numbers (labels only where a number in a
 // label disagrees with the playlist). Static: nothing here is animated.
 import type { ConnectorElement, FlowDocument } from '../model/types';
-import { cmpKey, closeAllGaps, keyText, leadingKey, setActive, setLeg } from '../model/playlist';
+import { arrivingKey, cmpKey, closeAllGaps, keyText, leadingKey, responseKey, setActive, setLeg } from '../model/playlist';
 import { resolveConnectorAnim } from '../engine/animation';
 import { playSchedule } from '../engine/render';
 import { isLifeline } from '../editor/hitTest';
 import { fitLoopToPlay } from '../store/sequence';
 
 export type AnimSeverity = 'warning' | 'info';
-export type AnimRule = 'not-animated' | 'before-lead' | 'outside-playlist' | 'step-gap' | 'loop-short' | 'loop-long';
+export type AnimRule = 'not-animated' | 'before-lead' | 'before-response' | 'outside-playlist' | 'step-gap' | 'loop-short' | 'loop-long';
 
 export interface AnimIssue {
   rule: AnimRule;
@@ -52,6 +52,12 @@ export function checkAnimation(doc: FlowDocument): AnimIssue[] {
     const lead = leadingKey(doc.elements, c.id);
     // information only: a flow that loops back to a shape (a reply, a retry) is normal, so this is for a closer look
     if (lead && cmpKey(c.seq!.f!, lead) <= 0) out.push({ rule: 'before-lead', severity: 'info', ids: [c.id], message: `${nameOf(c)} plays at step ${step}, before the arrow that leads into its start (step ${keyText(lead)}); fine if the flow loops back here`, fix: `Move it to step ${lead[0] + 1}` });
+    // a response is placed the same way: after the arrows that arrive at the shape it answers from
+    const arrival = c.seq!.b ? arrivingKey(doc.elements, c.id, 'end') : null;
+    if (arrival && cmpKey(c.seq!.b!, arrival) <= 0) {
+      const to = responseKey(doc.elements, c.id);
+      out.push({ rule: 'before-response', severity: 'info', ids: [c.id], message: `${nameOf(c)}’s response plays at step ${keyText(c.seq!.b!)}, before the arrow that arrives at the shape it answers from (step ${keyText(arrival)})`, fix: to ? `Move the response to step ${keyText(to)}` : undefined });
+    }
   }
 
   const outside = arrows.filter((c) => { const lifeline: boolean = isLifeline(c); return !c.seq && animated(c) && !lifeline; });
@@ -86,6 +92,16 @@ export function fixAnimation(doc: FlowDocument, rule: AnimRule, ids: string[]): 
         const lead = leadingKey(els, id);
         if (!lead) continue;
         const r = setLeg(els, id, 'f', [lead[0] + 1]);
+        if (!r.error) els = r.elements;
+      }
+      return { ...doc, elements: els };
+    }
+    case 'before-response': {
+      let els = doc.elements;
+      for (const id of ids) {
+        const k = responseKey(els, id);
+        if (!k) continue;
+        const r = setLeg(els, id, 'b', k);
         if (!r.error) els = r.elements;
       }
       return { ...doc, elements: els };

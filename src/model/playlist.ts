@@ -94,15 +94,25 @@ function makeRoom(els: Els, key: SeqKey, skip: Skip): Els {
 }
 
 /** The arrow that leads into this arrow's start (highest key among them), if it has a request step. */
-export function leadingKey(els: Els, id: string): SeqKey | null {
+/**
+ * The latest request step among the playlist arrows that arrive at the shape this arrow starts from (`at` 'start') or
+ * ends at (`at` 'end'), not counting the arrow itself. Null when nothing arrives there.
+ */
+export function arrivingKey(els: Els, id: string, at: 'start' | 'end'): SeqKey | null {
   const c = arrowsOf(els).find((x) => x.id === id);
-  if (!c?.start.elementId) return null;
+  const shape = at === 'start' ? c?.start.elementId : c?.end.elementId;
+  if (!c || !shape) return null;
   let best: SeqKey | null = null;
   for (const o of arrowsOf(els)) {
-    if (o.id === id || !o.seq?.on || !o.seq.f || o.end.elementId !== c.start.elementId) continue;
+    if (o.id === id || !o.seq?.on || !o.seq.f || o.end.elementId !== shape) continue;
     if (!best || cmpKey(o.seq.f, best) > 0) best = o.seq.f;
   }
   return best;
+}
+
+/** The step a request leads from: the arrow that leads into its start shape. */
+export function leadingKey(els: Els, id: string): SeqKey | null {
+  return arrivingKey(els, id, 'start');
 }
 
 /**
@@ -115,13 +125,27 @@ export function defaultKey(els: Els, id: string): SeqKey {
   return [Math.max(1, maxStep(els) + 1)];
 }
 
-/** The response step for a round trip: the first step after the request that nothing uses. Nothing shifts. */
+/**
+ * The response step for a round trip, placed the way a request is: after the request, and after every playlist arrow
+ * that arrives at the shape the response starts from (the responder's own work for this call). It goes in the first
+ * free sub-step right after that point (4.1 after 4), so no other step moves; a whole step is used only when the
+ * sub-steps are all taken.
+ */
 export function responseKey(els: Els, id: string): SeqKey | null {
-  const f = arrowsOf(els).find((x) => x.id === id)?.seq?.f;
-  if (!f) return null;
-  const used = new Set(entriesOf(els).map((e) => e.key[0]));
-  let n = f[0] + 1;
-  while (used.has(n)) n++;
+  const c = arrowsOf(els).find((x) => x.id === id);
+  if (!c?.seq?.f) return null;
+  let base = c.seq.f;
+  const arrival = arrivingKey(els, id, 'end');
+  if (arrival && cmpKey(arrival, base) > 0) base = arrival;
+  // right after that point: a sub-step (4.1 after 4) if there is one free, so no other step moves
+  const taken = entriesOf(els);
+  const keys = new Set(taken.map((e) => keyText(e.key)));
+  for (let s = 1; s <= 99 && base.length + 1 <= MAX_DEPTH + 1; s++) {
+    const k = [...base, s];
+    if (!keys.has(keyText(k))) return k;
+  }
+  let n = base[0] + 1;
+  while (taken.some((e) => e.key[0] === n)) n++;
   return [n];
 }
 

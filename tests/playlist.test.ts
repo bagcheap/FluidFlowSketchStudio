@@ -91,11 +91,11 @@ describe('making room and closing gaps', () => {
 });
 
 describe('round trips (request and response)', () => {
-  it('the response takes the first step after the request that nothing uses, without shifting', () => {
+  it('the response waits for the arrows that arrive at its responder, then takes the first free sub-step; nothing shifts', () => {
     const e = els(box('s1'), box('s2'), arrow('a', 's1', 's2', { f: [3] }), arrow('b', 's1', 's2', { f: [4] }), arrow('x', 's1', 's2', { f: [3] }));
-    expect(responseKey(e, 'x')).toEqual([5]);
-    const r = setLeg(e, 'x', 'b', [5]);
-    expect(keysOf(r.elements)).toEqual({ 'a.f': '3', 'b.f': '4', 'x.f': '3', 'x.b': '5' });
+    expect(responseKey(e, 'x')).toEqual([4, 1]); // b arrives at s2 at step 4
+    const r = setLeg(e, 'x', 'b', [4, 1]);
+    expect(keysOf(r.elements)).toEqual({ 'a.f': '3', 'b.f': '4', 'x.f': '3', 'x.b': '4.1' });
   });
   it('the response must come after the request, both ways round', () => {
     const e = els(box('s1'), box('s2'), arrow('x', 's1', 's2', { f: [3], b: [5] }));

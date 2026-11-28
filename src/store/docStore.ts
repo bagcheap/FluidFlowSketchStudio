@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import type { BoxElement, ConnectorElement, DiagramElement, FlowDocument } from '../model/types';
 import { newDocument } from '../model/defaults';
 import { withRefs } from '../model/playlist';
-import { finishPlaylist } from './sequence';
+import { finishPlaylist, fitLoopIfChanged } from './sequence';
 import { elementBounds } from '../engine/render';
 
 const HISTORY_LIMIT = 200;
@@ -53,7 +53,8 @@ export const useDoc = create<DocState & DocActions>((set, get) => ({
 
   load(doc, opts) {
     txBase = null; lastKey = undefined;
-    set((s) => ({ doc, past: [], future: [], dirty: opts?.dirty ?? false, revision: s.revision + 1, fileName: opts?.fileName ?? null, lastSavedAt: null }));
+    const fitted = fitLoopIfChanged(doc); // a file's loop follows its play order too
+    set((s) => ({ doc: fitted, past: [], future: [], dirty: opts?.dirty ?? false, revision: s.revision + 1, fileName: opts?.fileName ?? null, lastSavedAt: null }));
   },
 
   commit(update, coalesceKey) {

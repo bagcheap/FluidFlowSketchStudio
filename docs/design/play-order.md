@@ -99,10 +99,11 @@ arrow carries its own playlist numbers, and label text has no effect on the anim
   rule as written (step 1 on an empty page) would turn a plain diagram into a playlist, and the loop would be refitted
   to a few seconds, so every arrow would stop animating the way it does now. Copies join by the same rule.
 - Rule 6: turning an arrow's animation off takes it out of the order (its numbers kept, the gap closed); turning it on
-  returns it (or joins it, on a page with a playlist). A change to the playlist refits the loop.
+  returns it (or joins it, on a page with a playlist). Accepted by the owner: a new arrow joins the order only when the
+  page already has one. Every commit refits the loop to the playlist, and a file's loop is fitted when it opens.
 - Inspector ▸ Play order (`ui/PlayOrderFields.tsx`): the step field commits on Enter or blur through `setStep` (make room,
-  close the gap, labels follow); the response field appears for round trips (`addResponse`, the first free step after the
-  request). The response is stored, not played yet (phase 4).
+  close the gap, labels follow); the response field appears for round trips (`addResponse`, placed as described under
+  Response placement below). The response is stored, not played yet (phase 4).
 - The hover note (`orderNote`) sits beside an arrow under the pointer in Select mode.
 
 ## Phase 3 notes
@@ -126,10 +127,17 @@ arrow carries its own playlist numbers, and label text has no effect on the anim
 - The renderer draws the two legs in their own passes: the request in `highlightColor` (its step, forward), the response
   in `returnColor` (its step, back from the target). An arrow with a response step draws no arrowhead at its start, so
   the head stays at the target.
-- The Inspector's Response field (round trips) sets `b`; the Add a response step button uses the first free step after
-  the request. The hover note shows `B`.
+- The Inspector's Response field (round trips) sets `b`; the Add a response step button uses the Response placement
+  below. The hover note shows `B`.
 
-## Known consequence
+## Response placement
 
-Rule 5 takes the first free step after `f`. In a dense playlist that is after the last step of the run, not right
-after `f`. That is intended: the response usually comes after the downstream work.
+- A response goes after its request, and after every playlist arrow that arrives at the shape it answers from (the
+  responder). A request follows the same rule with the arrow that leads into its start (`leadingKey`, both through
+  `arrivingKey`).
+- It goes in the first free sub-step right after that point (4.1 after 4; 3.2 when 3.1 is taken), so no other step
+  moves. A whole step is used only when every sub-step after that point is taken.
+- Check animation's `before-response` (info) flags a response that plays before one of those arrows; its fix moves it.
+- Consequence: a reply waits for a later arrow that arrives at the same shape. In the Entra diagram the replies to
+  steps 8 and 9 wait for step 17, the OBO exchange that arrives at Entra. That follows the rule as written; a reply that
+  should not wait would need its own rule.

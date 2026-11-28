@@ -144,7 +144,7 @@ function itemDetail(s: ToolSession, id: string): Record<string, unknown> | null 
 }
 
 const KINDS = ['any', 'shape', 'arrow', 'container', 'text', 'icon', 'image', 'drawing'] as const;
-const ANIM_RULES = ['not-animated', 'before-lead', 'outside-playlist', 'step-gap', 'loop-short', 'loop-long'] as const;
+const ANIM_RULES = ['not-animated', 'before-lead', 'before-response', 'outside-playlist', 'step-gap', 'loop-short', 'loop-long'] as const;
 /** Sequence-diagram plumbing (lifelines, activation bars): not offered to the model. */
 const plumbing = (e: DiagramElement): boolean => e.type === 'connector' && (!!e.bar || isLifeline(e));
 const kindOf = (t: string) => (t === 'connector' ? 'arrow' : t === 'freehand' ? 'drawing' : t);
