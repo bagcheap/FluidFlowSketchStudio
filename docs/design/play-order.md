@@ -1,6 +1,6 @@
 # Play order: numbers as metadata (design)
 
-Status: phases 1 to 4 are done on branch `claude/play-order-metadata` (step 2 added the playlist, schema 20, migration and Check animation; phase 2 the Inspector fields, the context menu and hover note, joining on creation, and animation on and off in step with the order). Still to do: phase 5 below.
+Status: phases 1 to 5 are done on branch `claude/play-order-metadata` (step 2 added the playlist, schema 20, migration and Check animation; phase 2 the Inspector fields, the context menu and hover note, joining on creation, and animation on and off in step with the order; phase 5 the cheatsheet CSV export and reference-matched import). The in-app table view is still to do, later.
 
 ## Why
 
@@ -10,8 +10,8 @@ arrow carries its own playlist numbers, and label text has no effect on the anim
 
 ## Data
 
-- **Arrow reference** `ref`: `A0023`, unique within a document, from the counter `arrowCounter`, never reused. Used for
-  maintenance, the future cheatsheet and AI references. Not shown in labels.
+- **Arrow reference** `ref`: `A0023`, unique within a document, from the counter `arrowCounter`, never reused. Used to match
+  cheatsheet rows (phase 5) and in AI references. Not shown in labels.
 - **Playlist** `seq`: `{ f?: SeqKey, b?: SeqKey, on: boolean }`.
   - `f`: when the request plays. `b`: when the response plays (round-trip arrows only; `b` requires `f`).
   - `on`: whether the arrow is in the playlist (animation on). When off, `f` and `b` are kept, hidden.
@@ -59,6 +59,21 @@ arrow carries its own playlist numbers, and label text has no effect on the anim
    messages take their order from message order) and sample regeneration use the metadata.
 5. **Phase 4:** the response leg in the renderer (a second window per arrow), arrowhead at the target only.
 6. **Phase 5:** cheatsheet CSV export and ID-matched import. Table view inside the app much later.
+
+## Phase 5: the cheatsheet
+
+- **Export** (Export ▸ Play-order cheatsheet (.csv)): the current page's arrows, one row each, sorted by `ref`.
+  Columns `ref, from, label, to, request, response`. The from/to/label columns are for reading only. A blank request
+  means the arrow is not in the order. Text cells that a spreadsheet would run as formulas are kept as text.
+- **Import** (Animation ▸ Import play order from a sheet…): reads `ref`, `request` and `response` only. Rows are
+  matched by reference, never by label. A blank request takes the arrow out of the order (its numbers stay, hidden),
+  as the Inspector does. A response needs a request and must come after it. Locked arrows can't change.
+- **All or nothing.** Any bad row (unknown reference, bad step, duplicate, response before request, locked arrow)
+  leaves the diagram unchanged, and the message names the first lines at fault.
+- **Exact steps.** The import sets the steps the sheet gives, without shifting others. Overlaps are allowed (equal
+  steps play together); gaps are for Check animation to report.
+- **Limits:** one page per sheet (playlists are per page). ≤1,000,000 characters, ≤5,000 rows.
+- Tests: `tests/cheatsheet.test.ts`. The table view inside the app is still to do.
 
 ## What step 2 does (and what it leaves for later)
 

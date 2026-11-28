@@ -141,6 +141,7 @@ export function TopBar() {
       { label: 'Arrow flow type → selection', disabled: !hasSel, sub: Object.entries(cmd.ARROW_PRESETS).map(([k, v]) => ({ label: k, run: () => cmd.applyAnimToSelection(undefined, v) })) },
       { label: 'Check animation…', note: 'find and fix problems', run: cmd.openAnimCheck },
       { label: 'Set play order…', note: 'click arrows in turn', run: cmd.startPlayOrder },
+      { label: 'Import play order from a sheet…', note: 'CSV, matched by arrow reference', run: () => void cmd.importCheatsheet() },
       { label: 'Play messages in order', note: 'one after another', run: cmd.playMessagesInOrder },
       { label: 'Play arrows together', run: cmd.playArrowsTogether },
       { label: 'Step captions', note: 'labels as subtitles', checked: !!a.captions, run: anim({ captions: !a.captions }) },
@@ -202,6 +203,7 @@ export function TopBar() {
       { label: 'Diagram file (.flowsketch)', run: () => void cmd.save(true) },
       { label: 'Mermaid flowchart (.mmd)', note: 'this page as text', run: () => void cmd.exportMermaid(false) },
       { label: 'Copy as Mermaid', run: () => void cmd.exportMermaid(true) },
+      { label: 'Play-order cheatsheet (.csv)', note: 'one row per arrow', run: () => cmd.exportCheatsheet() },
     ];
   }
 

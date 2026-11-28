@@ -21,6 +21,7 @@ import { downloadBlob, openDocumentFile, pickFile, resetFileHandle, restoreFileF
 import { hasSavedReview, loadReview, rememberMermaid, saveReview } from '../persistence/storage';
 import { findMatches, replaceAll, replaceOne } from './find';
 import { toMermaid } from '../export/mermaidExport';
+import { applyCheatsheet, cheatsheetCsv, MAX_SHEET_CHARS, parseCheatsheet, sheetArrows } from '../export/cheatsheet';
 import { allPages, cleanNote, DocumentError, MAX_PAGES, parseDocument, sanitizeBrief, serializeDocument, SHAPE_KINDS } from '../model/schema';
 import { layoutText } from '../engine/text';
 import { COMPARTMENTS, geometryFor, LABEL_BELOW, SHAPE_LABELS } from '../engine/shapes';
@@ -1206,6 +1207,38 @@ export async function exportMermaid(copy: boolean) {
     return;
   }
   downloadBlob(new Blob([text], { type: 'text/plain' }), safeFileName(D().doc.title, 'mmd'));
+}
+
+// ---- Play-order cheatsheet (CSV) -------------------------------------------------------------------------------------
+
+/** Export ▸ Play-order cheatsheet: this page's arrows as a CSV, one row each, matched later by their reference. */
+export function exportCheatsheet() {
+  const doc = D().doc;
+  if (!sheetArrows(doc).length) { U().toast('No arrows on this page to list', 'error'); return; }
+  const page = doc.pages.find((p) => p.id === doc.activePage)?.name || 'page';
+  downloadBlob(new Blob([cheatsheetCsv(doc)], { type: 'text/csv;charset=utf-8' }), safeFileName(`${doc.title || 'diagram'} - ${page} play order`, 'csv'));
+}
+
+/**
+ * Animation ▸ Import play order from a sheet: read a CSV exported from this page and set the request and response
+ * steps it names, matched by arrow reference (labels are ignored). All or nothing: any problem leaves the diagram as it was.
+ */
+export async function importCheatsheet() {
+  let file: File | null;
+  try { file = await pickFile('.csv,text/csv'); } catch { return; }
+  if (!file) return;
+  if (file.size > MAX_SHEET_CHARS * 4) { U().toast('That file is too large to be a play-order sheet', 'error'); return; }
+  const parsed = parseCheatsheet(await file.text());
+  const check = applyCheatsheet(D().doc, parsed.rows); // against the page as it is now, after the read
+  const problems = [...parsed.problems, ...check.problems];
+  if (problems.length) {
+    const more = problems.length > 3 ? ` (and ${problems.length - 3} more)` : '';
+    U().toast(`Nothing changed. ${problems.slice(0, 3).join(' ')}${more}`, 'error');
+    return;
+  }
+  if (!check.changed) { U().toast('The play order already matches that sheet', 'info'); return; }
+  D().commit((d) => applyCheatsheet(d, parsed.rows).doc);
+  U().toast(`Play order updated for ${check.changed} arrow${check.changed === 1 ? '' : 's'} from the sheet`, 'success');
 }
 
 // ---- Review (lint) ---------------------------------------------------------------------------------------------------
