@@ -2,12 +2,13 @@
 // A participant is a box with a lifeline: a dashed line attached to the box at its bottom edge and at a point below
 // it. Messages are arrows attached to two participants at one height, so they stay on the lifelines when the
 // participants move. Pure document functions; the canvas gestures call them.
-import type { BoxElement, ConnectorElement, ContainerElement, DiagramElement, Endpoint, FlowDocument, Point, ToolStyle } from '../model/types';
+import type { AnimationSettings, BoxElement, ConnectorElement, ContainerElement, DiagramElement, Endpoint, FlowDocument, Point, ToolStyle } from '../model/types';
 import { baseFields, makeConnector, makeShape } from '../model/defaults';
 import { isLifeline } from '../editor/hitTest';
 import { BAR_W, makeLookup, playSchedule } from '../engine/render';
 import { connectorPath } from '../engine/connectors';
-import { cmpKey, joinStep, keyText, labelKey, setActive } from '../model/playlist';
+import { cmpKey, joinStep, keyText, labelKey, parseKey, responseKey, setActive, setLeg } from '../model/playlist';
+import { resolveConnectorAnim } from '../engine/animation';
 
 export { BAR_W };
 
@@ -589,3 +590,117 @@ export function fitLoopToPlay(d: FlowDocument): FlowDocument {
   if (!s) return d;
   return { ...d, animation: { ...d.animation, duration: Math.min(120, Math.max(1, Math.ceil(s * 10) / 10)), loop: true, seamless: true } };
 }
+
+// ---- the playlist as edits happen ---------------------------------------------------------------------------------
+
+/** Does this arrow animate (its own setting, or the document's)? One that doesn't never takes a step. */
+const movesIn = (anim: AnimationSettings, c: ConnectorElement): boolean => !c.bar && resolveConnectorAnim(anim, c).mode !== 'none';
+const hasPlaylist = (els: DiagramElement[]): boolean => els.some((e) => playing(e));
+const numbersOf = (els: DiagramElement[]): Map<string, string> => new Map(els.flatMap((e) => (e.type === 'connector' ? [[e.id, JSON.stringify(e.seq ?? null)] as [string, string]] : [])));
+
+/**
+ * The labels that showed an arrow's old step number show its new one (digits only; a letter and the rest are kept). A
+ * label that never matched the playlist is left alone. Only while labels can carry numbers (until labels are text only).
+ */
+export function followLabels(before: DiagramElement[], after: DiagramElement[]): DiagramElement[] {
+  const was = new Map<string, number>();
+  for (const e of before) if (e.type === 'connector' && e.seq?.f) was.set(e.id, e.seq.f[0]);
+  return after.map((e) => {
+    if (e.type !== 'connector' || !e.seq?.f || e.locked) return e;
+    const old = was.get(e.id), now = e.seq.f[0];
+    if (old === undefined || old === now) return e;
+    const top = labelStep(e.text);
+    if (!top || top.n !== old) return e;
+    return { ...e, text: e.text.replace(/^(\s*)\d{1,3}/, `$1${now}`) };
+  });
+}
+
+/**
+ * Keep the playlist in step with an edit (the document store runs this after every edit; the rules are in
+ * docs/design/play-order.md):
+ *  - an arrow whose animation is turned off leaves the playlist (its numbers are kept); one turned back on rejoins it;
+ *  - a new animated arrow joins the playlist after the arrow leading into it, when the page already has a playlist
+ *    (on a page without one, arrows animate together as they always did);
+ *  - when the playlist changed, the loop is fitted to it, and labels that showed an arrow's old step show the new one.
+ */
+export function finishPlaylist(before: FlowDocument, after: FlowDocument): FlowDocument {
+  if (before.activePage !== after.activePage) return after;
+  const was = new Map(before.elements.map((e) => [e.id, e]));
+  let els = after.elements;
+  const current = (id: string): ConnectorElement | undefined => els.find((e): e is ConnectorElement => e.id === id && e.type === 'connector');
+  // animation turned off or back on
+  for (const e of after.elements) {
+    if (e.type !== 'connector' || e.bar || e.locked) continue;
+    const prev = was.get(e.id);
+    if (prev?.type !== 'connector') continue;
+    const now = movesIn(after.animation, e), then = movesIn(before.animation, prev);
+    const c = current(e.id);
+    if (now === then || !c) continue;
+    if (!now) { if (c.seq?.on && c.seq.f) els = setActive(els, e.id, false).elements; }
+    else if (c.seq ? !c.seq.on : hasPlaylist(els)) els = setActive(els, e.id, true).elements;
+  }
+  // new animated arrows join the playlist (when there is one to join)
+  for (const e of after.elements) {
+    if (e.type !== 'connector' || e.bar || e.locked || was.has(e.id)) continue;
+    const c = current(e.id);
+    if (!c || c.seq || !movesIn(after.animation, c) || !hasPlaylist(els)) continue;
+    els = setActive(els, e.id, true).elements;
+  }
+  // did the playlist change? (by these changes or by the caller's; new arrows that stay out of it don't count)
+  const a = numbersOf(before.elements), b = numbersOf(els);
+  const changed = [...new Set([...a.keys(), ...b.keys()])].some((id) => {
+    const x = a.get(id) ?? 'null', y = b.get(id) ?? 'null';
+    return x !== y && (x !== 'null' || y !== 'null');
+  });
+  if (!changed) return els === after.elements ? after : { ...after, elements: els };
+  const fitted = fitLoopToPlay({ ...after, elements: els });
+  return { ...fitted, elements: followLabels(before.elements, fitted.elements) };
+}
+
+/** Put arrows in the play order, or take them out (their numbers are kept). One that wouldn't animate becomes a travelling highlight. */
+export function setInOrder(doc: FlowDocument, ids: string[], on: boolean): FlowDocument {
+  let els = doc.elements;
+  for (const id of ids) {
+    const c = els.find((e): e is ConnectorElement => e.id === id && e.type === 'connector');
+    if (!c || c.locked || c.bar) continue;
+    if (on && !movesIn(doc.animation, c)) els = els.map((e) => (e.id === id ? asPlaying(c) : e));
+    const r = setActive(els, id, on);
+    if (!r.error) els = r.elements;
+  }
+  return els === doc.elements ? doc : { ...doc, elements: els };
+}
+
+/**
+ * The Inspector's step field: a request step ("4", "8.1") for an arrow, or its response ("b"). An empty request step takes
+ * the arrow out of the order. Moves the other steps to make room, or closes the gap left behind. `error` says why not.
+ */
+export function setStep(doc: FlowDocument, id: string, leg: 'f' | 'b', text: string): { doc: FlowDocument; error?: string } {
+  const c = doc.elements.find((e): e is ConnectorElement => e.id === id && e.type === 'connector');
+  if (!c) return { doc, error: 'That arrow is not on this page.' };
+  if (leg === 'f' && !text.trim()) return { doc: setInOrder(doc, [id], false) };
+  const k = text.trim() ? parseKey(text) : null;
+  if (text.trim() && !k) return { doc, error: 'A step is a number like 4 or 8.1.' };
+  let base = doc;
+  if (leg === 'f') {
+    base = setInOrder(doc, [id], true); // back in the order first (its old numbers return), then moved
+  }
+  const r = setLeg(base.elements, id, leg, k);
+  if (r.error) return { doc, error: r.error };
+  return { doc: { ...base, elements: r.elements } };
+}
+
+/** Add a response step to a round trip: the first step after the request that nothing uses (nothing shifts). */
+export function addResponse(doc: FlowDocument, id: string): { doc: FlowDocument; error?: string } {
+  const k = responseKey(doc.elements, id);
+  if (!k) return { doc, error: 'Give the arrow its request step first: the response comes after it.' };
+  const r = setLeg(doc.elements, id, 'b', k);
+  return r.error ? { doc, error: r.error } : { doc: { ...doc, elements: r.elements } };
+}
+
+/** The note shown when pointing at an arrow: its steps, or that it isn't in the play order. */
+export function orderNote(c: ConnectorElement): string {
+  if (c.seq?.on && c.seq.f) return `F: ${keyText(c.seq.f)}${c.seq.b ? `; B: ${keyText(c.seq.b)}` : ''}`;
+  if (c.seq?.f) return `Out of the play order (F: ${keyText(c.seq.f)})`;
+  return 'Not in the play order';
+}
+

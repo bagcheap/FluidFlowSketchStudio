@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import type { BoxElement, ConnectorElement, DiagramElement, FlowDocument } from '../model/types';
 import { newDocument } from '../model/defaults';
 import { withRefs } from '../model/playlist';
+import { finishPlaylist } from './sequence';
 import { elementBounds } from '../engine/render';
 
 const HISTORY_LIMIT = 200;
@@ -57,8 +58,9 @@ export const useDoc = create<DocState & DocActions>((set, get) => ({
 
   commit(update, coalesceKey) {
     const prev = get().doc;
-    const next = withRefs(update(prev));
-    if (next === prev) return;
+    const raw = update(prev);
+    if (raw === prev) return;
+    const next = withRefs(finishPlaylist(prev, raw));
     const now = Date.now();
     const coalesce = !!coalesceKey && coalesceKey === lastKey && now - lastTime < 1200;
     lastKey = coalesceKey; lastTime = now;
@@ -85,7 +87,7 @@ export const useDoc = create<DocState & DocActions>((set, get) => ({
     const base = txBase;
     txBase = null;
     if (!base || base === get().doc) return;
-    set((s) => ({ past: [...s.past, base].slice(-HISTORY_LIMIT), future: [], dirty: true }));
+    set((s) => ({ doc: withRefs(finishPlaylist(base, s.doc)), past: [...s.past, base].slice(-HISTORY_LIMIT), future: [], dirty: true, revision: s.revision + 1 }));
   },
   cancel() {
     const base = txBase;

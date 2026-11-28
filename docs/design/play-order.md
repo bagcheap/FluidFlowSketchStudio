@@ -1,6 +1,6 @@
 # Play order: numbers as metadata (design)
 
-Status: phase 1 (rules and migration) and step 2 (the app reads and writes the playlist, schema 20, migration on open, Check animation) are done on branch `claude/play-order-metadata`. Still to do: phases 2 to 5 below.
+Status: phases 1 and 2 are done on branch `claude/play-order-metadata` (step 2 added the playlist, schema 20, migration and Check animation; phase 2 the Inspector fields, the context menu and hover note, joining on creation, and animation on and off in step with the order). Still to do: phases 3 to 5 below.
 
 ## Why
 
@@ -76,6 +76,19 @@ arrow carries its own playlist numbers, and label text has no effect on the anim
   `label-mismatch`, `step-gap`, `loop-short`, `loop-long`. The AI has `check_animation`, `fix_animation` and `set_sequence`.
 - Files saved before schema 20 are converted when opened (`parseDocument`), and the conversion is reported. Autosaved
   copies from before the upgrade are converted silently on the next start (the report is not shown there).
+
+## Phase 2 notes
+
+- Rule 1 (joining) is applied by `finishPlaylist` (`store/sequence.ts`), which the document store runs after every commit
+  and after a live edit ends. **Deviation:** a new animated arrow joins only when the page already has a playlist. The
+  rule as written (step 1 on an empty page) would turn a plain diagram into a playlist, and the loop would be refitted
+  to a few seconds, so every arrow would stop animating the way it does now. Copies join by the same rule.
+- Rule 6: turning an arrow's animation off takes it out of the order (its numbers kept, the gap closed); turning it on
+  returns it (or joins it, on a page with a playlist). A change to the playlist refits the loop.
+- Inspector ▸ Play order (`ui/PlayOrderFields.tsx`): the step field commits on Enter or blur through `setStep` (make room,
+  close the gap, labels follow); the response field appears for round trips (`addResponse`, the first free step after the
+  request). The response is stored, not played yet (phase 4).
+- The hover note (`orderNote`) sits beside an arrow under the pointer in Select mode.
 
 ## Known consequence
 

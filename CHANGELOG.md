@@ -8,11 +8,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 - **Check animation** (Animation ▸ Check animation…) looks at the play order and the arrows' animation on the page and lists what is wrong: an arrow in the order whose animation is off, an arrow that plays before the arrow leading into it, animated arrows outside the order (they loop on their own), a label number that disagrees with the order, an empty step, and a loop that is too short or too long. Each problem has its own **Fix** button. **Fix all** closes empty steps and fits the loop to the play order, in one undo step; the other fixes change what plays or a label, so they stay one at a time. Claude can run the same check and fix problems itself.
+- **Play order in the Inspector:** an arrow's step (and its response, for a round trip) can be typed in the new Play order section. Moving a step makes room for it, or closes the gap it leaves, and the labels that showed the old number show the new one. Tick **In the play order** to put an arrow in or out (the context menu has the same item).
+- **Hover note:** pointing at an arrow shows where it is in the play order (for example "F: 3; B: 18", or "Not in the play order").
 - Opening a file saved before this version converts its play order once and says what changed: how many arrows were numbered, how many step numbers were taken out of labels, and anything to check.
 
 ### Changed
 - **Each arrow keeps its own place in the play order.** The order is stored as a step number on each arrow (shown in Set play order and the Inspector), instead of hidden timing values that were read back from the numbers at the start of labels.
 - An arrow that isn't in the play order keeps its own animation and loops on its own while the order plays. Before, it waited until the order had finished.
+- **A new animated arrow joins the play order** after the arrow that leads into it, when the page already has a play order (on a page without one, arrows animate together as before). Copies join too. Turning an arrow's animation off takes it out of the order, keeping its step, and turning it back on returns it there. Changing the play order refits the loop to it.
 - The Review panel no longer lists play-order problems; they are in Check animation.
 
 ## [0.1.59] - 2026-11-25

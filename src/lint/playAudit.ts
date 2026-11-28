@@ -2,12 +2,12 @@
 // one-click fix for each problem. Animation ▸ Check animation, the AI's check_animation / fix_animation tools and the
 // fixes all use this one module, so they always agree. Reads the playlist numbers (labels only where a number in a
 // label disagrees with the playlist). Static: nothing here is animated.
-import type { ConnectorElement, DiagramElement, FlowDocument } from '../model/types';
+import type { ConnectorElement, FlowDocument } from '../model/types';
 import { cmpKey, closeAllGaps, keyText, labelKey, leadingKey, setActive, setLeg, stripNumber } from '../model/playlist';
 import { resolveConnectorAnim } from '../engine/animation';
 import { playSchedule } from '../engine/render';
 import { isLifeline } from '../editor/hitTest';
-import { fitLoopToPlay, labelStep } from '../store/sequence';
+import { fitLoopToPlay, followLabels } from '../store/sequence';
 
 export type AnimSeverity = 'warning' | 'info';
 export type AnimRule = 'not-animated' | 'before-lead' | 'outside-playlist' | 'label-mismatch' | 'step-gap' | 'loop-short' | 'loop-long';
@@ -74,23 +74,6 @@ export function checkAnimation(doc: FlowDocument): AnimIssue[] {
   else if (seconds > doc.animation.duration + 0.05) out.push({ rule: 'loop-short', severity: 'warning', ids: [], message: `The playlist takes ${seconds.toFixed(1)} s, but the loop is ${doc.animation.duration} s, so the last steps would be cut off`, fix: 'Fit the loop to the playlist' });
 
   return out.map((i, k) => ({ i, k })).sort((a, b) => ORDER[a.i.severity] - ORDER[b.i.severity] || a.k - b.k).map((x) => x.i);
-}
-
-/**
- * A fix moved some arrows to other steps: a label that showed the arrow's old step number shows the new one, so the
- * fix doesn't leave a label mismatch behind (labels that never matched the playlist are left alone).
- */
-function followLabels(before: DiagramElement[], after: DiagramElement[]): DiagramElement[] {
-  const was = new Map<string, number>();
-  for (const e of before) if (e.type === 'connector' && e.seq?.f) was.set(e.id, e.seq.f[0]);
-  return after.map((e) => {
-    if (e.type !== 'connector' || !e.seq?.f || e.locked) return e;
-    const old = was.get(e.id), now = e.seq.f[0];
-    if (old === undefined || old === now) return e;
-    const top = labelStep(e.text);
-    if (!top || top.n !== old) return e;
-    return { ...e, text: e.text.replace(/^(\s*)\d{1,3}/, `$1${now}`) };
-  });
 }
 
 /** Carry out one problem's fix on this page (the arrows it names). Returns the changed document. */

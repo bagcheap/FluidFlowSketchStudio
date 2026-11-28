@@ -601,6 +601,31 @@ export function fixAllAnimationProblems() {
   U().toast(left ? `Fixed what could be fixed; ${left} problem${left === 1 ? '' : 's'} left to check by hand` : fixed ? 'Fixed' : 'Nothing to fix', left ? 'info' : 'success');
 }
 
+/** The selected arrows go into the play order, or out of it (its numbers are kept). One undo step. */
+export function setInOrderSelection(on: boolean) {
+  const ids = U().selection.filter((id) => getElement(D().doc, id)?.type === 'connector');
+  if (!ids.length) return;
+  D().commit((d) => seq.setInOrder(d, ids, on));
+}
+
+/**
+ * The Inspector's step field for an arrow: its request ("F") or its response ("B") step, typed as a number such as 4 or
+ * 8.1 (empty: out of the order). Returns false, with a message, when the step can't be set. One undo step.
+ */
+export function setArrowStep(id: string, leg: 'f' | 'b', text: string): boolean {
+  const r = seq.setStep(D().doc, id, leg, text);
+  if (r.error) { U().toast(r.error, 'error'); return false; }
+  D().commit(() => r.doc);
+  return true;
+}
+
+/** Give a round trip its response step (the first step after the request that nothing uses). One undo step. */
+export function addResponseStep(id: string) {
+  const r = seq.addResponse(D().doc, id);
+  if (r.error) { U().toast(r.error, 'error'); return; }
+  D().commit(() => r.doc);
+}
+
 /** In "Set play order": start again, with every arrow animating all the time. */
 export function clearAllPlayOrder() {
   D().commit((d) => seq.writeKeys(d, new Map(), { reset: true }));

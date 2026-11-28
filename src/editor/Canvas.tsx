@@ -11,7 +11,7 @@ import { renderDocumentAtTime, makeLookup, boxCorners, elementBounds, hasCamera,
 import { drawFrame } from '../engine/canvasRenderer';
 import { imageMap, onImageLoaded } from '../engine/images';
 import { connectorPath, isHorizontal, labelPlacement, moveElbowSegment, pointAt, tidyElbow } from '../engine/connectors';
-import { playStepLabels } from '../store/sequence';
+import { orderNote, playStepLabels } from '../store/sequence';
 import { routeArrowsAround, spreadEnds } from '../layout/routeArrows';
 import { STILL } from '../engine/animation';
 import { toLocal, toWorld } from '../engine/connectors';
@@ -85,6 +85,7 @@ interface Overlay {
   target?: string | null;
   port?: Point | null;
   hover?: string | null; // shape under the pointer (Select tool): shows its quick-connect handles
+  arrow?: string | null; // arrow under the pointer (Select tool): its place in the play order, beside it
 }
 
 const isEditable = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName));
@@ -587,6 +588,9 @@ export function Canvas() {
           && !hitTest(D.doc, p, u.view.zoom, (x) => x.id !== cur.id && canQuickConnect(x));
         const hov = keep ? cur!.id : (hitTest(D.doc, p, u.view.zoom, canQuickConnect)?.id ?? null);
         if (hov !== (overlay.hover ?? null)) setOverlay((o) => ({ ...o, hover: hov }));
+        // the arrow under the pointer (where there is no shape): its place in the play order
+        const arrowHere = hov ? null : (hitTest(D.doc, p, u.view.zoom, (x) => x.type === 'connector' && !x.bar && !isLifeline(x))?.id ?? null);
+        if (arrowHere !== (overlay.arrow ?? null)) setOverlay((o) => ({ ...o, arrow: arrowHere }));
         // resting on a quick-connect handle opens the shape picker
         const h = handleAt(p);
         if (h?.kind === 'quick') {
@@ -603,7 +607,7 @@ export function Canvas() {
             if (!hp || Math.hypot(hp.x - p.x, hp.y - p.y) * u.view.zoom > 30) setQcPop(null);
           }
         }
-      } else if (overlay.hover) setOverlay((o) => ({ ...o, hover: null }));
+      } else if (overlay.hover || overlay.arrow) setOverlay((o) => ({ ...o, hover: null, arrow: null }));
       updateCursor(p);
       return;
     }
@@ -1251,6 +1255,20 @@ export function Canvas() {
         );
       }
     }
+    // the arrow under the pointer: its place in the play order (F, B), shown beside its middle
+    const hoverArrow = overlay.arrow && !playOrderMode ? getElement(doc, overlay.arrow) : undefined;
+    if (hoverArrow?.type === 'connector') {
+      const path = connectorPath(hoverArrow, makeLookup(doc, null));
+      const { pt } = pointAt(path, path.length * 0.5);
+      const note = orderNote(hoverArrow);
+      const w = (note.length * 6.6 + 18) / z, h = 22 / z, cy = pt.y - 22 / z;
+      overlayEls.push(
+        <g key="arrow-note" pointerEvents="none">
+          <rect x={pt.x - w / 2} y={cy - h / 2} width={w} height={h} rx={h / 2} fill="var(--panel)" stroke={accent} strokeWidth={1 / z} />
+          <text x={pt.x} y={cy} fill={accent} fontSize={12 / z} fontWeight={600} textAnchor="middle" dominantBaseline="central" fontFamily="Inter, system-ui, sans-serif">{note}</text>
+        </g>,
+      );
+    }
     overlay.spacing?.forEach((g, i) => {
       // a measurement: the gap with a short tick at each end and its size, in pink like the alignment guides
       const vert = g.x1 === g.x2, t = 5 / z;
@@ -1274,7 +1292,7 @@ export function Canvas() {
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
-      onPointerLeave={() => { if (!inter.current && overlay.hover) setOverlay((o) => ({ ...o, hover: null })); }}
+      onPointerLeave={() => { if (!inter.current && (overlay.hover || overlay.arrow)) setOverlay((o) => ({ ...o, hover: null, arrow: null })); }}
       onDoubleClick={onDoubleClick}
       // a click that just opened the text editor must not let the browser move focus off it (blur commits/deletes the text)
       onMouseDown={(e) => { if (useUI.getState().editingId && !isEditable(e.target)) e.preventDefault(); }}

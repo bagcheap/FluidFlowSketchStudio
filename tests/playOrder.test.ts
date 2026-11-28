@@ -192,7 +192,7 @@ describe('set play order', () => {
     expect(readPlaySteps(useDoc.getState().doc)).toEqual([]); // fewer than two numbered arrows: no order
   });
 
-  it('unnumbered arrows fanning out after a numbered one play together right after it; ones with nothing numbered leading in stay out', () => {
+  it('unnumbered arrows fanning out after a numbered one play together right after it; one with nothing leading in joins last (rule 1)', () => {
     useDoc.getState().replace((d) => ({ ...d, elements: [] }));
     importMermaid('flowchart LR\n  U <-->|1. Ask| A\n  A <-->|2a. Query| G\n  A <-->|2b. Query| S\n  G -->|Enforces ACLs| P & Q & R\n  P --> Z\n  X -->|Unrelated| Y\n  A -->|3. Answer| U');
     const doc = useDoc.getState().doc;
@@ -200,10 +200,10 @@ describe('set play order', () => {
     const by = (t: string) => conns.filter((c) => c.text === t).map((c) => c.id);
     const name = (id: string) => (doc.elements.find((e) => e.id === id) as { text: string }).text;
     const pz = conns.find((c) => !c.text)!.id; // P --> Z follows the fan-out in turn
-    expect(readPlaySteps(doc)).toEqual([by('1. Ask'), [...by('2a. Query'), ...by('2b. Query')], by('Enforces ACLs'), [pz], by('3. Answer')]);
     const lone = by('Unrelated')[0];
+    expect(readPlaySteps(doc)).toEqual([by('1. Ask'), [...by('2a. Query'), ...by('2b. Query')], by('Enforces ACLs'), [pz], by('3. Answer'), [lone]]);
     expect(name(lone)).toBe('Unrelated');
-    expect(seqOf(doc, lone)).toBeUndefined();
+    expect(seqOf(doc, lone)).toMatchObject({ on: true });
     const hl = (id: string, t: number) => {
       const c = conns.find((x) => x.id === id)!;
       const colour = resolveConnectorAnim(doc.animation, c).highlightColor;
@@ -212,7 +212,7 @@ describe('set play order', () => {
     const L = doc.animation.duration;
     expect(Array.from({ length: 40 }, (_, k) => hl(lone, (k / 40) * L)).some(Boolean)).toBe(true); // it animates on its own
     const { win } = playSchedule(doc);
-    expect(win.has(lone)).toBe(false);
+    expect(win.get(lone)![0]).toBeGreaterThan(win.get(by('3. Answer')[0])![0]); // it plays last
     const fan = by('Enforces ACLs');
     expect(new Set(fan.map((id) => win.get(id)![0])).size).toBe(1);
     expect(win.get(fan[0])![0]).toBeGreaterThan(win.get(by('2a. Query')[0])![0]);

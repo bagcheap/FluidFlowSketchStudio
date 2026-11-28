@@ -1,5 +1,6 @@
 // Right-click menu on the canvas: actions for the selection, or for the canvas when nothing is under the pointer.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { ConnectorElement } from '../model/types';
 import { useDoc } from '../store/docStore';
 import { useUI } from '../store/uiStore';
 import * as cmd from '../store/commands';
@@ -11,6 +12,8 @@ function selectionItems(): MenuItem[] {
   const doc = useDoc.getState().doc;
   const ui = useUI.getState();
   const els = doc.elements.filter((e) => ui.selection.includes(e.id));
+  const selArrows = els.filter((e): e is ConnectorElement => e.type === 'connector');
+  const inOrder = selArrows.length > 0 && selArrows.every((e) => !!e.seq?.on && !!e.seq.f);
   const one = els.length === 1 ? els[0] : null;
   const anyLocked = els.some((e) => e.locked);
   const containers = els.filter((e) => e.type === 'container');
@@ -49,6 +52,7 @@ function selectionItems(): MenuItem[] {
     ...(els.some((e) => e.type === 'connector') ? [
       { label: 'Swap direction', run: () => cmd.swapDirection() } as MenuItem,
       { label: 'Route around shapes', run: cmd.routeArrows } as MenuItem,
+      { label: 'In the play order', checked: inOrder, run: () => cmd.setInOrderSelection(!inOrder) } as MenuItem,
       { label: 'Set play order…', note: 'click arrows in turn', run: cmd.startPlayOrder } as MenuItem,
       els.some((e) => e.type === 'connector' && !!e.seq?.on && !!e.seq.f)
         ? { label: 'Play arrows together', run: cmd.playArrowsTogether } as MenuItem

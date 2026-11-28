@@ -16,7 +16,8 @@ import { SHAPE_LABELS } from '../engine/shapes';
 import { iconTitle } from '../icons/sets';
 import { VENDORS } from '../icons/zipImport';
 import { SHAPE_KINDS } from '../model/schema';
-import { playStepLabels } from '../store/sequence';
+import { isLifeline } from '../editor/hitTest';
+import { PlayOrderSection } from './PlayOrderFields';
 
 const ROUGH = [{ v: 0, label: 'Precise' }, { v: 0.7, label: 'Slight' }, { v: 1.5, label: 'Sketchy' }, { v: 2.6, label: 'Wild' }] as const;
 
@@ -294,16 +295,11 @@ export function Inspector() {
               {ca.mode !== 'none' && <>
                 <Slider label="Delay" value={ca.delay} min={0} max={Math.max(1, doc.animation.duration)} step={0.1} unit="s" onChange={(v) => setConnAnim({ delay: v })} />
                 <Toggle label="Pulse arrowhead" checked={ca.arrowPulse} onChange={(v) => setConnAnim({ arrowPulse: v })} />
-                {conn?.seq?.on && conn.seq.f && (() => {
-                  // message-by-message playback: which step this arrow is
-                  const step = playStepLabels(useDoc.getState().doc).get(conn.id) ?? '?';
-                  return (
-                    <p className="note">Plays as step {step} of the playlist, one after another. In a step the highlight moves once at the shared play speed, so Speed and Delay don't apply. <button className="btn small" onClick={cmd.playArrowsTogether}>Play together</button></p>
-                  );
-                })()}
               </>}
             </Section>
           )}
+
+          {onSelection && kinds.has('connector') && <PlayOrderSection arrows={els.filter((e): e is ConnectorElement => e.type === 'connector' && !e.bar && !isLifeline(e))} />}
 
           {els.length === 1 && (
             <Section title="Interactive player" defaultOpen={!!(first.link || first.note)}>

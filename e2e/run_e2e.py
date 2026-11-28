@@ -1391,7 +1391,7 @@ def main():
             n_before = len(app.els())
             app.tool('a'); app.drag(mid(box['C']), mid(box['E'])); page.wait_for_timeout(80)
             fresh = app.els()[n_before]
-            assert fresh['type'] == 'connector' and not (fresh.get('seq') or {}).get('on'), fresh.get('seq')
+            assert fresh['type'] == 'connector' and (fresh.get('seq') or {}).get('on'), fresh.get('seq')  # a new arrow joins the order on a page that has one (step 3 here: after the arrow leading into its start)
             page.keyboard.type('3. new'); page.wait_for_selector('.text-editor'); page.keyboard.press('Escape'); page.wait_for_timeout(100)
             a = arrows()
             assert set(a) >= {'1. ask', '2. look up', '3. new', '4. fetch', '5. reply'}, list(a)
@@ -1437,6 +1437,51 @@ def main():
             while app.js('() => window.__flowsketch.history()')['past'] > h0: app.key('Control+z')
             app.js('(v) => window.__flowsketch.setView(v)', v)
         tcheckanim()
+
+        @test('Play order in the Inspector: a step moves the others and their labels; the context menu takes an arrow out and back; hovering shows its steps')
+        def tphase2():
+            app.key('Escape')
+            v = app.ui()['view']
+            h0 = app.js('() => window.__flowsketch.history()')['past']
+            page.get_by_role('button', name='Add page').click(); page.wait_for_timeout(100)
+            app.js('() => window.__flowsketch.setView({x: 30000, y: 40000, zoom: 1})')
+            page.get_by_role('menuitem', name='Insert').click()
+            page.get_by_role('menuitem', name='Diagram from text (Mermaid)…').click()
+            page.get_by_label('Flowchart text').fill('flowchart LR\n  A -->|1. ask| B -->|2. answer| C')
+            page.get_by_test_id('mermaid-insert').click(); page.wait_for_timeout(150)
+            app.key('Escape'); app.key('Escape')
+            arrows = lambda: {e['text']: e for e in app.els('connector') if e.get('text')}
+            ask = arrows()['1. ask']
+            # select the arrow by clicking its middle
+            ends = app.js('(id) => window.__flowsketch.connectorEnds(id)', ask['id'])
+            app.click(((ends['s']['x'] + ends['e']['x']) / 2, (ends['s']['y'] + ends['e']['y']) / 2))
+            assert app.ui()['selection'] == [ask['id']], app.ui()['selection']
+            step = page.get_by_label('Step', exact=True)
+            assert step.input_value() == '1', step.input_value()
+            # step 3: the answer moves up to step 1 (the gap closes) and both labels follow
+            step.fill('3'); step.press('Enter'); page.wait_for_timeout(120)
+            names = {t: e['seq']['f'][0] for t, e in arrows().items()}
+            assert names == {'3. ask': 3, '1. answer': 1}, names
+            # the context menu takes the arrow out of the order; it comes back at the same step
+            x, y = app.pt((ends['s']['x'] + ends['e']['x']) / 2, ends['s']['y'])
+            page.mouse.click(x, y, button='right'); page.wait_for_selector('.ctx-menu')
+            item = page.locator('.ctx-menu [role=menuitemcheckbox]', has_text='In the play order')
+            assert item.get_attribute('aria-checked') == 'true', item.get_attribute('aria-checked')
+            item.click(); page.wait_for_timeout(80)
+            ask_now = [e for e in app.els('connector') if e['id'] == ask['id']][0]
+            assert ask_now['seq']['on'] is False and ask_now['seq']['f'] == [3], ask_now.get('seq')
+            page.mouse.click(x, y, button='right'); page.wait_for_selector('.ctx-menu')
+            page.locator('.ctx-menu [role=menuitemcheckbox]', has_text='In the play order').click(); page.wait_for_timeout(80)
+            ask_now = [e for e in app.els('connector') if e['id'] == ask['id']][0]
+            assert ask_now['seq']['on'] is True and ask_now['seq']['f'] == [3], ask_now.get('seq')
+            # hovering the arrow (no shape under it) shows its steps beside it
+            app.key('Escape')
+            page.mouse.move(x, y); page.wait_for_timeout(120)
+            hover = page.locator('svg.stage-overlay text', has_text='F: 3')
+            assert hover.count() == 1, page.locator('svg.stage-overlay').inner_text()
+            while app.js('() => window.__flowsketch.history()')['past'] > h0: app.key('Control+z')
+            app.js('(v) => window.__flowsketch.setView(v)', v)
+        tphase2()
 
         @test('Review panel: lists likely mistakes as you edit; click selects; hide; page snapshot for the AI tools')
         def treview():

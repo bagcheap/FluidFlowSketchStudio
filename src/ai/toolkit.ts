@@ -16,6 +16,7 @@ import { isLifeline } from '../editor/hitTest';
 import { lintPage } from '../lint/lint';
 import { fitLoopToPlay, keysOfGroups, labelSteps, numberedSteps, playStepLabels, readPlaySteps, renumberSteps, writeKeys } from '../store/sequence';
 import { parseKey, setActive, setLeg } from '../model/playlist';
+import { finishPlaylist } from '../store/sequence';
 import { checkAnimation, fixAllAnimation, fixAnimation } from '../lint/playAudit';
 import { applyThemeToDoc, THEMES } from '../store/themes';
 import { alignBoxes, distributeBoxes, matchSizes, moveBoxes, movableBoxes } from '../layout/arrange';
@@ -94,7 +95,7 @@ const realOf = (s: ToolSession, short: unknown): string | null => (typeof short 
 const shorts = (s: ToolSession, ids: string[]) => ids.map((id) => shortOf(s, id)).filter((x): x is string => !!x);
 const known = (s: ToolSession) => new Set(s.view.ids.keys());
 /** The draft changed: keep it and refresh the short ids (old ones keep their meaning). */
-function commitDraft(s: ToolSession, doc: FlowDocument) { s.doc = doc; s.view = describePage(doc, s.view); s.changes++; }
+function commitDraft(s: ToolSession, doc: FlowDocument) { s.doc = finishPlaylist(s.doc, doc); s.view = describePage(s.doc, s.view); s.changes++; } // new arrows join the playlist as they do in the editor
 
 const obj = (props: Record<string, unknown>) => ({ type: 'object', additionalProperties: false, required: Object.keys(props), properties: props });
 const NONE = obj({});
