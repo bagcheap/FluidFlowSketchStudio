@@ -57,7 +57,8 @@ export function checkAnimation(doc: FlowDocument): AnimIssue[] {
   const outside = arrows.filter((c) => { const lifeline: boolean = isLifeline(c); return !c.seq && animated(c) && !lifeline; });
   if (outside.length) out.push({ rule: 'outside-playlist', severity: 'info', ids: outside.map((c) => c.id), message: `${outside.length === 1 ? `${nameOf(outside[0])} isn’t` : `${outside.length} arrows aren’t`} in the playlist, so ${outside.length === 1 ? 'it loops' : 'they loop'} on ${outside.length === 1 ? 'its own' : 'their own'} while the playlist plays`, fix: 'Add to the playlist' });
 
-  const used = new Set(listed.map((c) => c.seq!.f![0]));
+  // steps used by any leg (a response step is a step too)
+  const used = new Set(listed.flatMap((c) => [c.seq!.f![0], ...(c.seq!.b ? [c.seq!.b[0]] : [])]));
   const top = Math.max(...used);
   const gaps: number[] = [];
   for (let n = 1; n < top; n++) if (!used.has(n)) gaps.push(n);

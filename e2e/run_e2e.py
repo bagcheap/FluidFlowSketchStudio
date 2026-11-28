@@ -1460,6 +1460,41 @@ def main():
             app.js('(v) => window.__flowsketch.setView(v)', v)
         tphase2()
 
+        @test('Response step: the Inspector gives a round trip a response; the request and the response light up in their own steps, the response in its colour')
+        def tresponse():
+            app.key('Escape')
+            v = app.ui()['view']
+            h0 = app.js('() => window.__flowsketch.history()')['past']
+            page.get_by_role('button', name='Add page').click(); page.wait_for_timeout(100)
+            app.js('() => window.__flowsketch.setView({x: 35000, y: 40000, zoom: 1})')
+            page.get_by_role('menuitem', name='Insert').click()
+            page.get_by_role('menuitem', name='Diagram from text (Mermaid)…').click()
+            page.get_by_label('Flowchart text').fill('flowchart LR\n  A <-->|1. ask| B\n  B -->|2. answer| C')
+            page.get_by_test_id('mermaid-insert').click(); page.wait_for_timeout(150)
+            app.key('Escape'); app.key('Escape')
+            ask = [e for e in app.els('connector') if e.get('text') == 'ask'][0]
+            ends = app.js('(id) => window.__flowsketch.connectorEnds(id)', ask['id'])
+            app.click(((ends['s']['x'] + ends['e']['x']) / 2, (ends['s']['y'] + ends['e']['y']) / 2))
+            assert app.ui()['selection'] == [ask['id']], app.ui()['selection']
+            page.get_by_role('button', name='Add a response step').click(); page.wait_for_timeout(120)
+            ask = [e for e in app.els('connector') if e['id'] == ask['id']][0]
+            assert ask['seq']['f'] == [1] and ask['seq']['b'] == [3], ask.get('seq')  # step 2 is the answer, so 3
+            assert page.get_by_label('Response', exact=True).input_value() == '3'
+            L = app.doc()['animation']['duration']
+            colours = app.doc()['animation']['connector']
+            hi, back = colours['highlightColor'], colours['returnColor']
+            def lit(t, colour):
+                f = app.js('(t) => window.__flowsketch.frame(t)', t)
+                it = [x for x in f['items'] if x['id'] == ask['id']][0]
+                return any(p['k'] == 'line' and p.get('color') == colour for p in it['parts'])
+            mid = lambda leg: (lambda w: (w[0] + w[1]) / 2 * L)(app.js('([id, leg]) => window.__flowsketch.playWindow(id, leg)', [ask['id'], leg]))
+            assert lit(mid('f'), hi) and not lit(mid('f'), back), 'the request lights up in the highlight colour'
+            assert lit(mid('b'), back) and not lit(mid('b'), hi), 'the response lights up in the return colour, in its own step'
+            page.screenshot(path=f'{OUT}/response-step.png')
+            while app.js('() => window.__flowsketch.history()')['past'] > h0: app.key('Control+z')
+            app.js('(v) => window.__flowsketch.setView(v)', v)
+        tresponse()
+
         @test('Review panel: lists likely mistakes as you edit; click selects; hide; page snapshot for the AI tools')
         def treview():
             app.key('Escape')

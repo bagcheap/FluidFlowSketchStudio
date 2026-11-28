@@ -1,6 +1,6 @@
 # Play order: numbers as metadata (design)
 
-Status: phases 1 to 3 are done on branch `claude/play-order-metadata` (step 2 added the playlist, schema 20, migration and Check animation; phase 2 the Inspector fields, the context menu and hover note, joining on creation, and animation on and off in step with the order). Still to do: phases 4 and 5 below.
+Status: phases 1 to 4 are done on branch `claude/play-order-metadata` (step 2 added the playlist, schema 20, migration and Check animation; phase 2 the Inspector fields, the context menu and hover note, joining on creation, and animation on and off in step with the order). Still to do: phase 5 below.
 
 ## Why
 
@@ -102,6 +102,17 @@ arrow carries its own playlist numbers, and label text has no effect on the anim
 - The AI's `renumber_steps` and `play_in_label_order` tools are gone; `set_sequence` and `fix_animation` set the order.
   The callout helper keeps the short label as given.
 - Samples: none of the built-in samples used numbered labels or play windows, so they didn't need regenerating.
+
+## Phase 4 notes
+
+- The schedule gives each playing leg its own window: `win` for the request, `winB` for the response (fractions of the
+  loop, as before). Each leg takes one way's time at the play speed; a round trip without a response step still plays
+  out and back in one step, as before.
+- The renderer draws the two legs in their own passes: the request in `highlightColor` (its step, forward), the response
+  in `returnColor` (its step, back from the target). An arrow with a response step draws no arrowhead at its start, so
+  the head stays at the target.
+- The Inspector's Response field (round trips) sets `b`; the Add a response step button uses the first free step after
+  the request. The hover note shows `B`.
 
 ## Known consequence
 

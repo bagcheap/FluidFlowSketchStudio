@@ -409,7 +409,8 @@ export const STEP_PAUSE = 0.35;
 /** The pause between play steps for this document (seconds). */
 export const stepPause = (doc: FlowDocument) => Math.max(0, Math.min(5, doc.animation.stepPause ?? STEP_PAUSE));
 
-interface PlaySchedule { win: Map<string, [number, number]>; seconds: number; steps: { ids: string[]; start: number }[]; camera: CamKey[] }
+/** `win`: the request leg of each arrow in the playlist; `winB`: its response leg (arrows with a response step). Fractions of the loop. */
+interface PlaySchedule { win: Map<string, [number, number]>; winB: Map<string, [number, number]>; seconds: number; steps: { ids: string[]; start: number }[]; camera: CamKey[] }
 const schedules = new WeakMap<FlowDocument, PlaySchedule>();
 
 /**
@@ -422,7 +423,13 @@ export function playSchedule(doc: FlowDocument): PlaySchedule {
   const hit = schedules.get(doc);
   if (hit) return hit;
   const lookup = makeLookup(doc, null);
-  const steps = new Map<string, { key: number[]; ids: string[]; secs: number }>();
+  const steps = new Map<string, { key: number[]; ids: string[]; legs: { id: string; leg: 'f' | 'b' }[]; secs: number }>();
+  const add = (key: number[], id: string, leg: 'f' | 'b', secs: number) => {
+    const k = keyText(key);
+    const s = steps.get(k) ?? { key, ids: [], legs: [], secs: 0 };
+    s.ids.push(id); s.legs.push({ id, leg }); s.secs = Math.max(s.secs, secs);
+    steps.set(k, s);
+  };
   // the playlist: arrows with a request step that are in it and whose animation isn't off; equal steps play together
   const playing = doc.elements.filter((c): c is ConnectorElement => c.type === 'connector' && !c.bar && !!c.seq?.on && !!c.seq.f && resolveConnectorAnim(doc.animation, c).mode !== 'none');
   for (const c of playing) {
@@ -430,16 +437,16 @@ export function playSchedule(doc: FlowDocument): PlaySchedule {
     const len = connectorPath(c, lookup).length;
     // the whole train crosses, at the play speed scaled by the global arrow speed
     let secs = highlightTrain(len, a.highlightLength, a.segments).total / (PLAY_SPEED * Math.max(0.05, doc.animation.arrowSpeedScale || 1));
-    if (a.direction === 'roundTrip') secs = (2 * secs) / Math.max(0.2, 1 - a.turnPause); // out, wait, back
-    const key = c.seq!.f!, k = keyText(key);
-    const s = steps.get(k) ?? { key, ids: [], secs: 0 };
-    s.ids.push(c.id); s.secs = Math.max(s.secs, secs);
-    steps.set(k, s);
+    // a round trip without a response step is one step (out, wait, back); with one, each leg is a step of its own
+    if (a.direction === 'roundTrip' && !c.seq!.b) secs = (2 * secs) / Math.max(0.2, 1 - a.turnPause);
+    add(c.seq!.f!, c.id, 'f', secs);
+    if (c.seq!.b) add(c.seq!.b, c.id, 'b', secs);
   }
   const ordered = [...steps.values()].sort((x, y) => cmpKey(x.key, y.key));
   // camera moves: steps grouped into shots; time is added to move in, between shots and back out
   const cam = doc.animation.camera && ordered.length ? groupShots(ordered.map((s) => stepArea(doc, s.ids, lookup))) : null;
   const win = new Map<string, [number, number]>();
+  const winB = new Map<string, [number, number]>();
   const stepList: { ids: string[]; start: number }[] = [];
   const keys: { at: number; shot: CamRect | null }[] = cam ? [{ at: 0, shot: null }, { at: CAM_OPEN, shot: null }] : [];
   let at = cam ? CAM_OPEN : 0;
@@ -448,16 +455,16 @@ export function playSchedule(doc: FlowDocument): PlaySchedule {
       at += CAM_MOVE;
       keys.push({ at, shot: cam.shots[cam.of[k]] });
     }
-    for (const id of s.ids) win.set(id, [at, at + s.secs]);
-    stepList.push({ ids: s.ids, start: at });
+    for (const l of s.legs) (l.leg === 'f' ? win : winB).set(l.id, [at, at + s.secs]);
+    stepList.push({ ids: [...new Set(s.ids)], start: at });
     at += s.secs + stepPause(doc);
     if (cam && (k === ordered.length - 1 || cam.of[k + 1] !== cam.of[k])) keys.push({ at, shot: cam.shots[cam.of[k]] }); // hold until it moves on
   });
   if (cam) { at += CAM_MOVE; keys.push({ at, shot: null }); at += CAM_CLOSE; keys.push({ at, shot: null }); }
   const total = at;
-  for (const [id, [a, b]] of win) win.set(id, [a / total, b / total]);
+  for (const m of [win, winB]) for (const [id, [a, b]] of m) m.set(id, [a / total, b / total]);
   for (const st of stepList) st.start /= total;
-  const out = { win, seconds: total, steps: stepList, camera: keys.map((k) => ({ p: k.at / total, shot: k.shot })) };
+  const out = { win, winB, seconds: total, steps: stepList, camera: keys.map((k) => ({ p: k.at / total, shot: k.shot })) };
   schedules.set(doc, out);
   return out;
 }
@@ -585,9 +592,13 @@ function connectorItems(doc: FlowDocument, c: ConnectorElement, t: number, looku
   if (c.bar) return [{ id: c.id, opacity: st.opacity, tf: null, parts: barParts(path, st) }];
   // an arrow taken out of the playlist (its animation turned off there) stays still; an arrow that is in the playlist
   // plays in its step (`playSchedule`); one with no playlist number keeps its own animation
-  const slot = playSchedule(doc).win.get(c.id);
+  const sched = playSchedule(doc);
+  const slot = sched.win.get(c.id), slotB = sched.winB.get(c.id);
   const resolved = resolveConnectorAnim(doc.animation, c);
   const anim = flags?.still || (!!c.seq && !c.seq.on) ? { ...resolved, mode: 'none' as const } : resolved;
+  // an arrow with a response step plays both ways in the playlist: the arrowhead stays at the target, so none at the start
+  const twoLegs = anim.mode === 'travel' && !!slot && !!slotB;
+  const startHead: HeadKind = twoLegs ? 'none' : c.startHead;
   const settings = doc.animation;
   const L = settings.seamless && settings.loop ? settings.duration : null;
   const tt = t; // connectors share the document clock so flow reads consistently
@@ -614,7 +625,7 @@ function connectorItems(doc: FlowDocument, c: ConnectorElement, t: number, looku
     visible = [r[0], r[1]];
   }
   const [va, vb] = visible;
-  const startCut = va <= 0.001 ? shorten(c.startHead) : 0;
+  const startCut = va <= 0.001 ? shorten(startHead) : 0;
   const endCut = vb >= len - 0.001 ? shorten(c.endHead) : 0;
   const base = wiggled(path, va + startCut, vb - endCut, st.roughness, c.seed);
 
@@ -632,7 +643,7 @@ function connectorItems(doc: FlowDocument, c: ConnectorElement, t: number, looku
 
   // in the playlist, the highlight travels once, only during the arrow's step (sequence diagrams: message by message)
   const win = slot ? playPhase(tt, L ?? settings.duration, slot) : undefined;
-  if (anim.mode === 'travel' && (slot ? win !== null : speed > 0 && active)) {
+  if (!twoLegs && anim.mode === 'travel' && (slot ? win !== null : speed > 0 && active)) {
     const roundTrip = anim.direction === 'roundTrip';
     const train = highlightTrain(len, anim.highlightLength, anim.segments);
     const n = train.n;
@@ -654,11 +665,32 @@ function connectorItems(doc: FlowDocument, c: ConnectorElement, t: number, looku
       if (!leg) continue; // waiting at the far end
       const head = leg.f * (len + hl);
       const [a, b] = leg.back ? [len - head, len - head + hl] : range(head - hl, head);
-      const pts = wiggled(path, Math.max(shorten(c.startHead) * 0.6, a), Math.min(len - shorten(c.endHead) * 0.6, b), st.roughness, c.seed);
+      const pts = wiggled(path, Math.max(shorten(startHead) * 0.6, a), Math.min(len - shorten(c.endHead) * 0.6, b), st.roughness, c.seed);
       const color = leg.back ? anim.returnColor : anim.highlightColor;
       if (pts.length >= 4) {
         if (anim.glow) parts.push(...halo(pts, color, sw + anim.highlightWidth, anim.highlightOpacity));
         parts.push({ k: 'line', pts, color, width: sw + anim.highlightWidth, alpha: anim.highlightOpacity, cap: anim.roundCaps ? 'round' : 'butt', dash: null });
+      }
+    }
+  }
+  // a response step: the request lights up in its step (out, in the highlight colour) and the response in its own step
+  // (back, in the return colour); each is one pass of the train along the arrow
+  if (twoLegs) {
+    const train = highlightTrain(len, anim.highlightLength, anim.segments);
+    for (const [box, back] of [[slot!, false], [slotB!, true]] as const) {
+      const w = playPhase(tt, L ?? settings.duration, box);
+      if (w === null) continue;
+      for (let i = 0; i < train.n; i++) {
+        const f = (w * train.total - i * train.gap) / (len + train.hl);
+        if (f <= 0 || f >= 1) continue; // not yet set off, or already arrived
+        const head = f * (len + train.hl);
+        const [a, b] = back ? [len - head, len - head + train.hl] : range(head - train.hl, head);
+        const pts = wiggled(path, Math.max(shorten(startHead) * 0.6, a), Math.min(len - shorten(c.endHead) * 0.6, b), st.roughness, c.seed);
+        const color = back ? anim.returnColor : anim.highlightColor;
+        if (pts.length >= 4) {
+          if (anim.glow) parts.push(...halo(pts, color, sw + anim.highlightWidth, anim.highlightOpacity));
+          parts.push({ k: 'line', pts, color, width: sw + anim.highlightWidth, alpha: anim.highlightOpacity, cap: anim.roundCaps ? 'round' : 'butt', dash: null });
+        }
       }
     }
   }
@@ -678,14 +710,14 @@ function connectorItems(doc: FlowDocument, c: ConnectorElement, t: number, looku
       const atEnd = anim.direction === 'reverse' ? va <= 0.5 : vb >= len - 0.5;
       const lead = pointAt(path, leadS);
       const forward = anim.direction === 'reverse' ? { x: -lead.tan.x, y: -lead.tan.y } : lead.tan;
-      const head = anim.direction === 'reverse' ? c.startHead : c.endHead;
+      const head = anim.direction === 'reverse' ? startHead : c.endHead;
       parts.push(...headParts(head, atEnd ? (anim.direction === 'reverse' ? path.pts[0] : path.pts[path.pts.length - 1]) : lead.pt, atEnd ? endTangent(path, anim.direction === 'reverse') : forward, st.stroke, sw, headScale * hs, background));
-      const tailHead = anim.direction === 'reverse' ? c.endHead : c.startHead;
+      const tailHead = anim.direction === 'reverse' ? c.endHead : startHead;
       const tailVisible = anim.direction === 'reverse' ? vb >= len - 0.5 : va <= 0.5;
       if (tailVisible) parts.push(...headParts(tailHead, anim.direction === 'reverse' ? path.pts[path.pts.length - 1] : path.pts[0], endTangent(path, anim.direction !== 'reverse'), st.stroke, sw, hs, background));
     } else {
       parts.push(...headParts(c.endHead, path.pts[path.pts.length - 1], endTangent(path, false), st.stroke, sw, headScale * hs, background));
-      parts.push(...headParts(c.startHead, path.pts[0], endTangent(path, true), st.stroke, sw, headScale * hs, background));
+      parts.push(...headParts(startHead, path.pts[0], endTangent(path, true), st.stroke, sw, headScale * hs, background));
     }
   }
   const items: Item[] = [{ id: c.id, opacity: st.opacity, tf: null, parts }];

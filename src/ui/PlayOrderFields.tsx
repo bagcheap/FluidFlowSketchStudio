@@ -62,7 +62,7 @@ export function PlayOrderSection({ arrows }: { arrows: ConnectorElement[] }) {
                 label="Response"
                 value={response}
                 placeholder="none"
-                hint="The step the response (the way back) happens in. It is kept with the diagram; playing it comes in a later update."
+                hint="The step the response (the way back) lights up in, in the response colour. It plays after the request, and the arrowhead stays at the target."
                 onCommit={(text) => cmd.setArrowStep(one.id, 'b', text)}
               />
               {one.seq?.f && !one.seq.b && <button className="btn small" onClick={() => cmd.addResponseStep(one.id)}>Add a response step</button>}

@@ -28,7 +28,7 @@ Object.assign(window, {
     /** A snapshot of the current page as the AI tools would send it: size and whether it is a PNG (not the picture itself). */
     snapshot: async () => { const img = await pageSnapshot(useDoc.getState().doc); if (!img) return null; const b = atob(img.data); return { png: b.slice(1, 4) === 'PNG', bytes: b.length, width: (b.charCodeAt(16) << 24) | (b.charCodeAt(17) << 16) | (b.charCodeAt(18) << 8) | b.charCodeAt(19), height: (b.charCodeAt(20) << 24) | (b.charCodeAt(21) << 16) | (b.charCodeAt(22) << 8) | b.charCodeAt(23) }; },
     /** When an arrow plays in the order, as [start, end] fractions of the loop (null if it doesn't). */
-    playWindow: (id: string) => playSchedule(useDoc.getState().doc).win.get(id) ?? null,
+    playWindow: (id: string, leg?: string) => { const sc = playSchedule(useDoc.getState().doc); return (leg === 'b' ? sc.winB : sc.win).get(id) ?? null; }, // leg 'b': the response step
     connectorEnds: (id: string) => {
       const d = useDoc.getState().doc;
       const c = d.elements.find((e) => e.id === id);
