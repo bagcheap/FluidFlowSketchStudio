@@ -14,6 +14,8 @@ const arrow = (x: number, anim?: ConnectorElement['anim']) => {
   return c;
 };
 const conn = (id: string) => D().doc.elements.find((e) => e.id === id) as ConnectorElement;
+/** An arrow in the playlist at step n (its own place in the play order). */
+const inStep = (c: ConnectorElement, n: number): ConnectorElement => ({ ...c, seq: { on: true, f: [n] } });
 
 describe('Arrow highlight (all arrows)', () => {
   beforeEach(() => {
@@ -63,7 +65,7 @@ describe('Arrow highlight (all arrows)', () => {
   });
 
   it('arrow speed also sets how fast arrows playing in order move', () => {
-    const c = arrow(0, { window: [0, 0.85] });
+    const c = inStep(arrow(0), 1);
     D().commit((d) => ({ ...d, elements: [c] }));
     const slow = playSchedule(D().doc).seconds;
     setAnimation({ arrowSpeedScale: 2 });
@@ -77,7 +79,7 @@ describe('Arrow highlight (all arrows)', () => {
     const old = JSON.parse(serializeDocument(newDocument()));
     old.schemaVersion = 16; delete old.animation.connector.highlightWidth;
     const r = parseDocument(JSON.stringify(old)).doc;
-    expect(r.schemaVersion).toBe(19);
+    expect(r.schemaVersion).toBe(20);
     expect(r.animation.connector.highlightWidth).toBe(1.5);
   });
 });
@@ -97,7 +99,7 @@ describe('Glow, opacity, pause between steps, caption style', () => {
   });
 
   it('pause between steps: longer steps, loop refitted; caption size and position reach the frame', () => {
-    const a = arrow(0, { window: [0, 0.4] }), b = arrow(0, { window: [0.4, 0.85] });
+    const a = inStep(arrow(0), 1), b = inStep(arrow(0), 2);
     a.text = '1. ask'; b.text = '2. answer';
     D().commit((d) => ({ ...d, elements: [a, b], animation: { ...d.animation, captions: true } }));
     const short = playSchedule(D().doc).seconds;

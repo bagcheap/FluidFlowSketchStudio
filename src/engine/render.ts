@@ -2,6 +2,7 @@
 // The single source of truth for what a diagram looks like at time t. Pure with respect to the
 // document: it never mutates it. The live canvas, PNG/GIF/video export and SVG export all consume
 // the returned Frame, so preview and exports match exactly.
+import { cmpKey, keyText } from '../model/playlist';
 import type { BoxElement, CaptionSize, ConnectorElement, ContainerElement, DiagramElement, FlowDocument, FreehandElement, HeadKind, IconElement, IconGradient, IconPaint, Style, Point, ShapeElement, TextElement, TextStyle } from '../model/types';
 import type { Motion, PreviewFlags } from './animation';
 import { STILL, resolveConnectorAnim, shapeMotion } from './animation';
@@ -398,7 +399,7 @@ function barParts(path: ConnectorPath, st: ConnectorElement['style']): Part[] {
 }
 
 /**
- * Progress (0..1) through a play window [a, b] (fractions of a loop of length `loop`) at time t, or null outside it.
+ * Progress (0..1) through a step's share [a, b] of the loop (fractions of a loop of length `loop`) at time t, or null outside it.
  * At both edges of the window the highlight is off the arrow, so the motion stays continuous.
  */
 /** Arrows playing one after another all move their highlight at this speed (px per second)… */
@@ -412,8 +413,8 @@ interface PlaySchedule { win: Map<string, [number, number]>; seconds: number; st
 const schedules = new WeakMap<FlowDocument, PlaySchedule>();
 
 /**
- * The timing of arrows that play one after another. Their saved play windows give only the order (arrows sharing a
- * window start play together); here each step gets a share of the loop in proportion to how far its highlight
+ * The timing of arrows that play one after another. Their playlist numbers give only the order (arrows with the same
+ * step play together); here each step gets a share of the loop in proportion to how far its highlight
  * travels, so every arrow moves at the same speed whatever its length. `seconds` is the loop length at PLAY_SPEED.
  * Static geometry; cached per document.
  */
@@ -421,23 +422,21 @@ export function playSchedule(doc: FlowDocument): PlaySchedule {
   const hit = schedules.get(doc);
   if (hit) return hit;
   const lookup = makeLookup(doc, null);
-  const steps = new Map<number, { ids: string[]; secs: number }>();
-  // an arrow in the order whose animation is off is skipped: the steps around it play on without a gap
-  const inOrder = doc.elements.filter((c): c is ConnectorElement => c.type === 'connector' && !c.bar && !!c.anim?.window && resolveConnectorAnim(doc.animation, c).mode !== 'none');
-  // arrows not in the order (one just drawn, or with no step number) that would animate play after it, together
-  const after = inOrder.length ? doc.elements.filter((c): c is ConnectorElement => c.type === 'connector' && !c.bar && !c.anim?.window && resolveConnectorAnim(doc.animation, c).mode === 'travel') : [];
-  for (const c of [...inOrder, ...after]) {
+  const steps = new Map<string, { key: number[]; ids: string[]; secs: number }>();
+  // the playlist: arrows with a request step that are in it and whose animation isn't off; equal steps play together
+  const playing = doc.elements.filter((c): c is ConnectorElement => c.type === 'connector' && !c.bar && !!c.seq?.on && !!c.seq.f && resolveConnectorAnim(doc.animation, c).mode !== 'none');
+  for (const c of playing) {
     const a = resolveConnectorAnim(doc.animation, c);
     const len = connectorPath(c, lookup).length;
     // the whole train crosses, at the play speed scaled by the global arrow speed
     let secs = highlightTrain(len, a.highlightLength, a.segments).total / (PLAY_SPEED * Math.max(0.05, doc.animation.arrowSpeedScale || 1));
     if (a.direction === 'roundTrip') secs = (2 * secs) / Math.max(0.2, 1 - a.turnPause); // out, wait, back
-    const k = c.anim?.window ? Math.round(c.anim.window[0] * 1e4) : Number.MAX_SAFE_INTEGER;
-    const s = steps.get(k) ?? { ids: [], secs: 0 };
+    const key = c.seq!.f!, k = keyText(key);
+    const s = steps.get(k) ?? { key, ids: [], secs: 0 };
     s.ids.push(c.id); s.secs = Math.max(s.secs, secs);
     steps.set(k, s);
   }
-  const ordered = [...steps.entries()].sort((x, y) => x[0] - y[0]).map(([, s]) => s);
+  const ordered = [...steps.values()].sort((x, y) => cmpKey(x.key, y.key));
   // camera moves: steps grouped into shots; time is added to move in, between shots and back out
   const cam = doc.animation.camera && ordered.length ? groupShots(ordered.map((s) => stepArea(doc, s.ids, lookup))) : null;
   const win = new Map<string, [number, number]>();
@@ -584,13 +583,11 @@ function connectorItems(doc: FlowDocument, c: ConnectorElement, t: number, looku
   const st = c.style;
   const sw = st.strokeWidth;
   if (c.bar) return [{ id: c.id, opacity: st.opacity, tf: null, parts: barParts(path, st) }];
-  // while arrows play in order, an arrow that has no part in it stays still (it would otherwise loop all the time);
-  // one not yet in the order that would travel plays in the extra last step (`playSchedule`)
-  const sched = playSchedule(doc);
-  const slot = sched.win.get(c.id);
-  const offOrder = !slot && sched.steps.length > 0;
+  // an arrow taken out of the playlist (its animation turned off there) stays still; an arrow that is in the playlist
+  // plays in its step (`playSchedule`); one with no playlist number keeps its own animation
+  const slot = playSchedule(doc).win.get(c.id);
   const resolved = resolveConnectorAnim(doc.animation, c);
-  const anim = flags?.still || offOrder ? { ...resolved, mode: 'none' as const } : slot && !resolved.window ? { ...resolved, window: slot } : resolved;
+  const anim = flags?.still || (!!c.seq && !c.seq.on) ? { ...resolved, mode: 'none' as const } : resolved;
   const settings = doc.animation;
   const L = settings.seamless && settings.loop ? settings.duration : null;
   const tt = t; // connectors share the document clock so flow reads consistently
@@ -633,9 +630,9 @@ function connectorItems(doc: FlowDocument, c: ConnectorElement, t: number, looku
     if (st.roughness >= 2) parts.push({ k: 'line', pts: wiggled(path, va + startCut, vb - endCut, st.roughness * 0.6, c.seed + 99), color: st.stroke, width: Math.max(0.6, sw * 0.55), alpha: 0.7, cap: 'round', dash });
   }
 
-  // with a play window (sequence-diagram steps) the highlight travels once, only during its part of the loop
-  const win = anim.window ? playPhase(tt, L ?? settings.duration, playSchedule(doc).win.get(c.id) ?? anim.window) : undefined;
-  if (anim.mode === 'travel' && (anim.window ? win !== null : speed > 0 && active)) {
+  // in the playlist, the highlight travels once, only during the arrow's step (sequence diagrams: message by message)
+  const win = slot ? playPhase(tt, L ?? settings.duration, slot) : undefined;
+  if (anim.mode === 'travel' && (slot ? win !== null : speed > 0 && active)) {
     const roundTrip = anim.direction === 'roundTrip';
     const train = highlightTrain(len, anim.highlightLength, anim.segments);
     const n = train.n;

@@ -11,6 +11,7 @@ const STEP_PAUSE = 0.35;
 /** Arrowhead size limits (a multiple of the usual size). */
 export const HEAD_SIZE_MIN = 0.5, HEAD_SIZE_MAX = 3;
 import { DEFAULT_ANIMATION, DEFAULT_CONNECTOR_ANIM, DEFAULT_SHAPE_ANIM, DEFAULT_STYLE, DEFAULT_TEXT, newDocument, newSeed, uid, withoutPlaySlot } from './defaults';
+import { cleanSeq, migrateDocument, REF_RE, type PlaylistReport, withRefs } from './playlist';
 
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 export const MAX_ELEMENTS = 5000; // per page
@@ -216,8 +217,11 @@ function element(v: unknown, warn: (m: string) => void): DiagramElement | null {
         ? v.bends.filter(isObj).slice(0, 50).map((b) => ({ x: num(b.x, 0), y: num(b.y, 0) }))
         : [];
       const heads = HEAD_KINDS;
+      const seq = cleanSeq(v.seq);
       return {
         ...base, type,
+        ...(typeof v.ref === 'string' && REF_RE.test(v.ref) ? { ref: v.ref } : {}),
+        ...(seq ? { seq } : {}),
         start: endpoint(v.start), end: endpoint(v.end), bends,
         routing: oneOf(v.routing, ['straight', 'curved', 'elbow'] as const, 'straight'),
         curvature: num(v.curvature, 0, -1, 1),
@@ -437,11 +441,24 @@ export function migrate(raw: Obj): Obj {
     // v18 -> v19: an optional diagram brief (FlowDocument.brief); nothing to convert
     version = 19;
   }
+  if (version === 19) {
+    // v19 -> v20: the playlist moves to arrow metadata. Play windows and label numbers are converted once the arrows
+    // are parsed (parseDocument, which knows the file's version and reports what changed)
+    version = 20;
+  }
   raw.schemaVersion = version;
   return raw;
 }
 
-export interface ParseResult { doc: FlowDocument; warnings: string[] }
+export interface ParseResult { doc: FlowDocument; warnings: string[]; /** Set when the file was saved before the playlist moved to arrow metadata (schema v20). */ playlist?: PlaylistReport }
+
+/** A play window (legacy) is dropped: order lives in the arrows' playlist numbers now. */
+const dropWindow = (e: DiagramElement): DiagramElement => {
+  if (e.type !== 'connector' || !e.anim?.window) return e;
+  const { window: _w, ...anim } = e.anim;
+  void _w;
+  return { ...e, anim };
+};
 
 export function parseDocument(input: string | unknown): ParseResult {
   let raw: unknown = input;
@@ -452,6 +469,7 @@ export function parseDocument(input: string | unknown): ParseResult {
   if (!isObj(raw)) throw new DocumentError('The file does not contain a FlowSketch document.');
   if (raw.format !== undefined && raw.format !== 'flowsketch') throw new DocumentError(`Unsupported file format "${String(raw.format)}".`);
   if (!Array.isArray(raw.elements) && !Array.isArray(raw.shapes) && !Array.isArray(raw.pages)) throw new DocumentError('The document has no element list; it may be corrupted.');
+  const fromVersion = typeof raw.schemaVersion === 'number' ? raw.schemaVersion : 0;
   const o = migrate({ ...raw });
   const warnings: string[] = [];
   const warn = (m: string) => { if (warnings.length < 20) warnings.push(m); };
@@ -500,6 +518,7 @@ export function parseDocument(input: string | unknown): ParseResult {
       padding: num(isObj(o.exportPrefs) ? o.exportPrefs.padding : undefined, 40, 0, 1000),
     },
     ...(sanitizeBrief(o.brief) ? { brief: sanitizeBrief(o.brief)! } : {}),
+    ...(typeof o.arrowCounter === 'number' && o.arrowCounter >= 1 ? { arrowCounter: Math.floor(Math.min(o.arrowCounter, 1e9)) } : {}),
     elements: [],
     assets: {},
     icons: {},
@@ -558,7 +577,13 @@ export function parseDocument(input: string | unknown): ParseResult {
   doc.pages = pages.map((pg) => (pg === active ? { ...pg, elements: [] } : pg));
   doc.activePage = active.id;
   doc.elements = active.elements;
-  return { doc, warnings };
+  // files saved before schema 20 kept the order in play windows and label numbers: convert them once, and report it
+  if (fromVersion < 20) {
+    const m = migrateDocument(doc);
+    return { doc: withRefs(m.doc), warnings, playlist: m.report };
+  }
+  const dropAll: FlowDocument = { ...doc, elements: doc.elements.map(dropWindow), pages: doc.pages.map((pg) => ({ ...pg, elements: pg.elements.map(dropWindow) })) };
+  return { doc: withRefs(dropAll), warnings };
 }
 
 /** Within one page: container members must be valid and acyclic; connectors may only attach to shapes on the page. */

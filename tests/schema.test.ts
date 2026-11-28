@@ -1,3 +1,4 @@
+import { withRefs } from '../src/model/playlist';
 import { describe, expect, it } from 'vitest';
 import { DocumentError, parseDocument, serializeDocument } from '../src/model/schema';
 import { SCHEMA_VERSION } from '../src/model/types';
@@ -13,7 +14,7 @@ describe('native .flowsketch format', () => {
       const doc = s.build();
       const back = parseDocument(serializeDocument(doc));
       expect(back.warnings).toEqual([]);
-      expect(back.doc.elements).toEqual(doc.elements);
+      expect(back.doc.elements).toEqual(withRefs(doc).elements); // parsing gives every arrow its reference (A0001…)
       expect(back.doc.animation).toEqual(doc.animation);
       expect(JSON.stringify(renderDocumentAtTime(back.doc, 1.3))).toEqual(JSON.stringify(renderDocumentAtTime(doc, 1.3)));
     }

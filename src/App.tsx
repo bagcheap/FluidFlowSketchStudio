@@ -25,6 +25,7 @@ import { IconLibrariesDialog } from './ui/dialogs/IconLibrariesDialog';
 import { MermaidDialog } from './ui/dialogs/MermaidDialog';
 import { AiDialog, AiEditDialog } from './ui/dialogs/AiDialog';
 import { AiReviewDialog } from './ui/dialogs/AiReviewDialog';
+import { AnimCheckDialog } from './ui/dialogs/AnimCheckDialog';
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   state = { error: null as Error | null };
@@ -137,6 +138,7 @@ function Dialogs() {
     case 'ai': return <AiDialog />;
     case 'aiEdit': return <AiEditDialog />;
     case 'aiReview': return <AiReviewDialog />;
+    case 'animCheck': return <AnimCheckDialog />;
     case 'prefs': return <PrefsDialog />;
     case 'docprops': return <DocPropsDialog />;
     case 'recent': return <RecentDialog />;

@@ -527,3 +527,11 @@ code { font-size: 12px; }
 .theme-swatch i { width: 14px; height: 14px; border: 1.5px solid; border-radius: 4px; }
 .theme-swatch b { position: absolute; left: 6px; right: 6px; bottom: 5px; height: 3px; border-radius: 2px; }
 .theme-name { text-align: center; }
+
+/* Check animation: one row per problem, with its message and its buttons */
+.anim-report { border: 1px solid var(--border, #dee2e6); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+.anim-issues { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.anim-issue { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 8px 10px; border: 1px solid var(--border, #dee2e6); border-radius: 8px; }
+.anim-msg { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.anim-actions { display: flex; gap: 6px; flex: none; flex-wrap: wrap; }
+@media (max-width: 560px) { .anim-issue { flex-direction: column; align-items: stretch; } }

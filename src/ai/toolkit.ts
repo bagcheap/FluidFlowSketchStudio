@@ -14,7 +14,9 @@ import type { LayoutDir } from '../layout/layered';
 import { routeArrowsAround } from '../layout/routeArrows';
 import { isLifeline } from '../editor/hitTest';
 import { lintPage } from '../lint/lint';
-import { applyPlaySteps, fitLoopToPlay, labelStep, labelSteps, numberedSteps, playStepLabels, readPlaySteps, renumberSteps } from '../store/sequence';
+import { fitLoopToPlay, keysOfGroups, labelSteps, numberedSteps, playStepLabels, readPlaySteps, renumberSteps, writeKeys } from '../store/sequence';
+import { parseKey, setActive, setLeg } from '../model/playlist';
+import { checkAnimation, fixAllAnimation, fixAnimation } from '../lint/playAudit';
 import { applyThemeToDoc, THEMES } from '../store/themes';
 import { alignBoxes, distributeBoxes, matchSizes, moveBoxes, movableBoxes } from '../layout/arrange';
 import { layoutScore } from '../lint/score';
@@ -126,9 +128,9 @@ function itemDetail(s: ToolSession, id: string): Record<string, unknown> | null 
   const base: Record<string, unknown> = { id: sid, ...(e.locked ? { locked: true } : {}), ...(parent ? { in: shortOf(s, parent.id) } : {}), ...(e.note ? { note: e.note.slice(0, 500) } : {}) };
   const r = Math.round;
   if (e.type === 'connector') {
-    const order = readPlaySteps(s.doc), names = playStepLabels(order), st = labelStep(e.text);
+    const names = playStepLabels(s.doc), mine = names.get(id);
     return { ...base, arrow: true, from: e.start.elementId ? shortOf(s, e.start.elementId) : null, to: e.end.elementId ? shortOf(s, e.end.elementId) : null, label: e.text.slice(0, 500),
-      step: st ? `${st.n}${st.sub}${st.path}` : null, plays: names.get(id) ?? (order.length ? 'after the order' : 'with all arrows'),
+      step: mine ?? null, plays: mine ? 'in the playlist' : e.seq && !e.seq.on ? 'out of the playlist (its number is kept)' : 'on its own, with its own animation',
       heads: e.startHead !== 'none' && e.endHead !== 'none' ? 'both' : e.endHead !== 'none' ? 'end' : e.startHead !== 'none' ? 'start' : 'none',
       line: e.style.strokeStyle, width: e.style.strokeWidth, color: e.style.stroke, routing: e.routing, animation: e.anim?.mode ?? s.doc.animation.connector.mode };
   }
@@ -141,6 +143,7 @@ function itemDetail(s: ToolSession, id: string): Record<string, unknown> | null 
 }
 
 const KINDS = ['any', 'shape', 'arrow', 'container', 'text', 'icon', 'image', 'drawing'] as const;
+const ANIM_RULES = ['not-animated', 'before-lead', 'outside-playlist', 'label-mismatch', 'step-gap', 'loop-short', 'loop-long'] as const;
 /** Sequence-diagram plumbing (lifelines, activation bars): not offered to the model. */
 const plumbing = (e: DiagramElement): boolean => e.type === 'connector' && (!!e.bar || isLifeline(e));
 const kindOf = (t: string) => (t === 'connector' ? 'arrow' : t === 'freehand' ? 'drawing' : t);
@@ -167,12 +170,12 @@ export const DIAGRAM_TOOLS: DiagramTool[] = [
     description: 'The pages of the document (name, whether it is the current one, how many items). Only the current page can be read or changed.',
     run: (s) => ok(allPages(s.doc).map((p) => ({ name: p.name, current: p.id === s.doc.activePage, items: p.elements.length }))) },
   { name: 'get_play_order', kind: 'read', input_schema: NONE,
-    description: 'The order arrows light up in: each step with its arrows (arrows in one step play together), then the arrows that play after the order. Empty when all arrows play at once.',
+    description: 'The playlist: each step with its arrows (arrows in one step play together). Arrows not in it keep their own animation and are listed too.',
     run: (s) => {
-      const steps = readPlaySteps(s.doc), names = playStepLabels(steps), inOrder = new Set(steps.flat());
+      const steps = readPlaySteps(s.doc), names = playStepLabels(s.doc), inOrder = new Set(steps.flat());
       const label = (id: string) => s.doc.elements.find((e) => e.id === id)?.text.slice(0, 120) ?? '';
-      const after = steps.length ? s.doc.elements.filter((e) => e.type === 'connector' && !plumbing(e) && !inOrder.has(e.id)).map((e) => e.id) : [];
-      return ok({ steps: steps.map((g) => g.map((id) => ({ id: shortOf(s, id), step: names.get(id), label: label(id) }))), afterTheOrder: after.map((id) => ({ id: shortOf(s, id), label: label(id) })) });
+      const outside = s.doc.elements.filter((e) => e.type === 'connector' && !plumbing(e) && !inOrder.has(e.id)).map((e) => e.id);
+      return ok({ steps: steps.map((g) => g.map((id) => ({ id: shortOf(s, id), step: names.get(id), label: label(id) }))), notInPlaylist: outside.map((id) => ({ id: shortOf(s, id), label: label(id) })) });
     } },
 
   // change (the same checked operations as the one-shot AI edits, one at a time)
@@ -180,7 +183,7 @@ export const DIAGRAM_TOOLS: DiagramTool[] = [
     description: 'Add a shape with a label. "near": an existing id to place it next to, with "place" right/left/above/below (or null for a free spot); "container": an id to put it in (or null). Returns the new id.',
     run: (s, i) => edit(s, { ...i, op: 'add_shape', ref: 'new1' }) },
   { name: 'connect', kind: 'change', input_schema: editSchema('connect'),
-    description: 'Add an arrow from one item to another, with a short label ("" for none; start it with a step number like "3. " to place it in the play order), style solid/dashed/thick and heads end/both/none. Returns the new id.',
+    description: 'Add an arrow from one item to another, with a short label ("" for none), style solid/dashed/thick and heads end/both/none. Returns the new id. Its place in the play order is set with set_sequence.',
     run: (s, i) => edit(s, { ...i, op: 'connect' }) },
   { name: 'remove', kind: 'change', input_schema: editSchema('remove'),
     description: 'Delete an item. Removing a shape also removes its arrows; removing a container removes what is in it (move the contents out first to keep them).',
@@ -207,8 +210,10 @@ export const DIAGRAM_TOOLS: DiagramTool[] = [
     description: 'Rewrite the step numbers at the start of arrow labels to match the play order: 1, 2, 3…, with 4a, 4b for arrows playing together; closes gaps.',
     run: (s) => {
       if (!numberedSteps(s.doc).length) return fail('No arrow labels start with a step number.');
-      const hadOrder = readPlaySteps(s.doc).length > 0, r = renumberSteps(s.doc);
-      commitDraft(s, hadOrder ? r.doc : fitLoopToPlay(applyPlaySteps(r.doc, labelSteps(r.doc))));
+      const hadOrder = readPlaySteps(s.doc).length > 0;
+      const base = hadOrder ? s.doc : fitLoopToPlay(writeKeys(s.doc, keysOfGroups(s.doc, labelSteps(s.doc)), { reset: true, travel: true }));
+      const r = renumberSteps(base);
+      commitDraft(s, hadOrder ? r.doc : fitLoopToPlay(r.doc));
       return ok({ done: true, relabelled: r.changed });
     } },
   { name: 'play_in_label_order', kind: 'change', input_schema: NONE,
@@ -216,8 +221,48 @@ export const DIAGRAM_TOOLS: DiagramTool[] = [
     run: (s) => {
       if (!numberedSteps(s.doc).length) return fail('No arrow labels start with a step number.');
       const steps = labelSteps(s.doc);
-      commitDraft(s, fitLoopToPlay(applyPlaySteps(s.doc, steps)));
+      commitDraft(s, fitLoopToPlay(writeKeys(s.doc, keysOfGroups(s.doc, steps), { reset: true, travel: true })));
       return ok({ done: true, steps: steps.length });
+    } },
+  { name: 'set_sequence', kind: 'change', input_schema: obj({ arrow: { type: 'string' }, step: { type: 'string' }, in_playlist: { type: 'boolean' } }),
+    description: 'An arrow’s place in the playlist (the order it lights up in). step: its step number, "4" or a sub-step like "8.1"; the steps after it move on as needed. in_playlist false takes it out (its number is kept); true puts it back. Give the arrow’s short id. The label text doesn’t set the order.',
+    run: (s, i) => {
+      const id = realOf(s, i.arrow), e = id ? s.doc.elements.find((x) => x.id === id) : undefined;
+      if (!e || e.type !== 'connector' || plumbing(e)) return fail(`No arrow ${String(i.arrow)} on the page.`);
+      let doc = s.doc;
+      if (typeof i.step === 'string') {
+        const k = parseKey(i.step);
+        if (!k) return fail('The step must be a number like 4 or 8.1.');
+        const r = setLeg(doc.elements, id!, 'f', k);
+        if (r.error) return fail(r.error);
+        doc = { ...doc, elements: r.elements };
+      }
+      if (typeof i.in_playlist === 'boolean') {
+        const r = setActive(doc.elements, id!, i.in_playlist);
+        if (r.error) return fail(r.error);
+        doc = { ...doc, elements: r.elements };
+      }
+      commitDraft(s, doc);
+      const now = doc.elements.find((x) => x.id === id) as ConnectorElement;
+      return ok({ done: true, step: playStepLabels(doc).get(id!) ?? null, inPlaylist: !!(now.seq?.on && now.seq.f) });
+    } },
+  { name: 'fix_animation', kind: 'change', input_schema: obj({ rule: { type: 'string', enum: [...ANIM_RULES, 'all'] }, arrows: { type: 'array', items: { type: 'string' } } }),
+    description: 'Fix a problem that check_animation lists: its rule name, and optionally just some of its arrows (short ids; none = all of that rule’s arrows). rule "all" closes empty steps and fits the loop (the only fixes that change nothing else); the other fixes change what plays or a label, so name their rule. Problems with no fix (the loop too long) need a change by hand.',
+    run: (s, i) => {
+      if (i.rule === 'all') {
+        const r = fixAllAnimation(s.doc);
+        if (r.doc !== s.doc) commitDraft(s, r.doc);
+        return ok({ done: true, fixed: r.fixed, left: r.left });
+      }
+      const rule = ANIM_RULES.find((x) => x === i.rule);
+      if (!rule) return fail('Unknown rule.');
+      const issues = checkAnimation(s.doc).filter((x) => x.rule === rule);
+      if (!issues.length) return fail(`check_animation lists no ${rule} problem now.`);
+      const listed = new Set(issues.flatMap((x) => x.ids));
+      const asked = (Array.isArray(i.arrows) ? i.arrows : []).map((x) => realOf(s, x)).filter((x): x is string => !!x && listed.has(x));
+      const doc = fixAnimation(s.doc, rule, asked.length ? asked : [...listed]);
+      commitDraft(s, doc);
+      return ok({ done: true, left: checkAnimation(doc).length });
     } },
   { name: 'auto_layout', kind: 'change', input_schema: obj({ direction: { type: 'string', enum: Object.keys(DIRS) } }),
     description: 'Arrange the whole page along its arrows, in layers in the given direction (containers keep their contents together).',
@@ -291,8 +336,14 @@ export const DIAGRAM_TOOLS: DiagramTool[] = [
 
   // check
   { name: 'lint', kind: 'check', input_schema: NONE,
-    description: 'Check the page for likely mistakes: loose arrow ends, arrows through shapes, overlapping shapes, duplicate or missing step numbers, a play order that doesn’t follow the numbers, unlabelled or unconnected shapes, empty containers.',
+    description: 'Check the page for likely mistakes: loose arrow ends, arrows through shapes, overlapping shapes, unlabelled or unconnected shapes, empty containers. (Play order problems: check_animation.)',
     run: (s) => ok({ issues: lintPage(s.doc).map((x) => ({ severity: x.severity, problem: x.message, items: shorts(s, x.ids).slice(0, 30) })) }) },
+  { name: 'check_animation', kind: 'check', input_schema: NONE,
+    description: 'Check the animation on this page: arrows in the playlist whose animation is off, arrows that play before the arrow leading into them, animated arrows outside the playlist (they loop on their own), label numbers that disagree with the playlist, empty steps, and a loop too short or too long. Each problem names its arrows (short ids) and whether fix_animation can fix it.',
+    run: (s) => {
+      const issues = checkAnimation(s.doc);
+      return ok({ count: issues.length, problems: issues.map((i) => ({ rule: i.rule, severity: i.severity, problem: i.message, arrows: shorts(s, i.ids).slice(0, 30), fixable: !!i.fix, fix: i.fix ?? null })) });
+    } },
   { name: 'snapshot', kind: 'check', input_schema: NONE,
     description: 'A picture (PNG) of the page as it looks now, to judge layout, spacing and readability.',
     run: async (s) => {

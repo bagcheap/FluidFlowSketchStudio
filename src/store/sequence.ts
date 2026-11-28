@@ -7,6 +7,7 @@ import { baseFields, makeConnector, makeShape } from '../model/defaults';
 import { isLifeline } from '../editor/hitTest';
 import { BAR_W, makeLookup, playSchedule } from '../engine/render';
 import { connectorPath } from '../engine/connectors';
+import { cmpKey, joinStep, keyText, labelKey, setActive } from '../model/playlist';
 
 export { BAR_W };
 
@@ -223,83 +224,116 @@ export function inReadingOrder(doc: FlowDocument, arrows: ConnectorElement[]): C
   return [...arrows].sort((a, b) => at.get(a.id)!.y - at.get(b.id)!.y || at.get(a.id)!.x - at.get(b.id)!.x);
 }
 
+/** An arrow in the playlist: it has a request step and is in the playlist. */
+const playing = (e: DiagramElement): e is ConnectorElement => e.type === 'connector' && !e.bar && !!e.seq?.on && !!e.seq.f;
+
 /**
- * Message-by-message playback: each arrow gets its own slice of the loop, in reading order, so they light up one
- * after another (the travelling highlight, once per loop). Returns the number of steps.
+ * Message-by-message playback: each arrow gets its own step, in reading order, so they light up one after another.
+ * Returns the number of steps. Arrows elsewhere on the page keep their numbers (an equal step plays together).
  */
 export function setPlayOrder(doc: FlowDocument, ids: string[]): { doc: FlowDocument; steps: number } {
   const want = new Set(ids);
-  const arrows = inReadingOrder(doc, doc.elements.filter((e): e is ConnectorElement => e.type === 'connector' && want.has(e.id) && !e.bar && !isLifeline(e as DiagramElement)));
-  const n = arrows.length;
-  if (!n) return { doc, steps: 0 };
-  const slot = new Map(arrows.map((c, i) => [c.id, i]));
-  return {
-    doc: {
-      ...doc,
-      elements: doc.elements.map((e) => {
-        const i = slot.get(e.id);
-        if (i === undefined || e.type !== 'connector' || e.locked) return e;
-        // a small pause after each message before the next one starts
-        return { ...e, anim: { ...flowDirection(e), mode: 'travel', window: [i / n, (i + 0.85) / n] as [number, number] } };
-      }),
-    },
-    steps: n,
-  };
+  const arrows = inReadingOrder(doc, doc.elements.filter((e): e is ConnectorElement => e.type === 'connector' && want.has(e.id) && !e.bar && !e.locked && !isLifeline(e)));
+  if (!arrows.length) return { doc, steps: 0 };
+  return { doc: writeKeys(doc, new Map(arrows.map((c, i) => [c.id, [i + 1]])), { travel: true }), steps: arrows.length };
 }
 
-/**
- * The play order set on this page, read back from the arrows' play windows: steps in order, each a list of arrow ids
- * (arrows in one step share a window and play together). Arrows with no window aren't in the order.
- */
-export function readPlaySteps(doc: FlowDocument): string[][] {
-  const byStart = new Map<number, string[]>();
+/** The playlist on this page: each step's arrows, in step order (arrows with the same step play together). */
+function groupsOf(doc: FlowDocument): { key: number[]; ids: string[] }[] {
+  const byKey = new Map<string, { key: number[]; ids: string[] }>();
   for (const e of doc.elements) {
-    if (e.type !== 'connector' || e.bar || !e.anim?.window) continue;
-    const k = Math.round(e.anim.window[0] * 1e4);
-    byStart.set(k, [...(byStart.get(k) ?? []), e.id]);
+    if (!playing(e)) continue;
+    const k = keyText(e.seq!.f!);
+    const g = byKey.get(k) ?? { key: e.seq!.f!, ids: [] };
+    g.ids.push(e.id);
+    byKey.set(k, g);
   }
-  return [...byStart.entries()].sort((a, b) => a[0] - b[0]).map(([, ids]) => ids);
+  return [...byKey.values()].sort((a, b) => cmpKey(a.key, b.key));
+}
+
+/** The playlist as steps: each step's arrow ids, in step order. Empty when nothing is in the playlist. */
+export function readPlaySteps(doc: FlowDocument): string[][] {
+  return groupsOf(doc).map((g) => g.ids);
 }
 
 /**
- * Give the arrows in `steps` play windows in that order (one window per step, a short pause after each), and take
- * the window off any other arrow, so they stay still while an order exists (and animate as usual once there is none). Locked arrows are left as they are.
+ * An arrow as it plays in the playlist: a travelling highlight, out and back if it has two heads, otherwise the way it
+ * points (whatever the arrow tool remembers).
  */
-export function applyPlaySteps(doc: FlowDocument, steps: string[][]): FlowDocument {
-  const n = steps.length;
-  const slot = new Map<string, number>();
-  steps.forEach((g, k) => g.forEach((id) => slot.set(id, k)));
-  return {
-    ...doc,
-    elements: doc.elements.map((e) => {
-      if (e.type !== 'connector' || e.locked) return e;
-      const k = slot.get(e.id);
-      if (k !== undefined) return { ...e, anim: { ...flowDirection(e), mode: 'travel', window: [k / n, (k + 0.85) / n] as [number, number] } };
-      if (!e.anim?.window) return e;
-      const { window: _w, ...rest } = e.anim;
-      void _w;
-      return { ...e, anim: rest };
-    }),
-  };
+const asPlaying = (c: ConnectorElement): ConnectorElement => ({ ...c, anim: { ...flowDirection(c), mode: 'travel' as const } });
+
+/**
+ * Write playlist numbers: each arrow in `keys` gets its step (equal steps play together; a response that no longer
+ * comes after its request is dropped). Locked arrows are left alone. `reset`: arrows not in `keys` lose their numbers
+ * and keep their own animation. `travel`: the arrows in `keys` are set to play as travelling highlights (as they
+ * always have in a play order).
+ */
+export function writeKeys(doc: FlowDocument, keys: Map<string, number[]>, opts: { reset?: boolean; travel?: boolean } = {}): FlowDocument {
+  let changed = false;
+  const elements = doc.elements.map((e): DiagramElement => {
+    if (e.type !== 'connector' || e.bar || e.locked) return e;
+    const key = keys.get(e.id);
+    if (key) {
+      changed = true;
+      const b = e.seq?.b && cmpKey(e.seq.b, key) > 0 ? e.seq.b : undefined;
+      const placed: ConnectorElement = { ...e, seq: { on: true, f: key, ...(b ? { b } : {}) } };
+      return opts.travel ? asPlaying(placed) : placed;
+    }
+    if (opts.reset && e.seq) {
+      changed = true;
+      const { seq: _s, ...rest } = e;
+      void _s;
+      return rest;
+    }
+    return e;
+  });
+  return changed ? { ...doc, elements } : doc;
 }
 
 /**
- * One click in "Set play order": an arrow already in the order comes out (later steps move up); otherwise it becomes
- * the next step, or joins the last step when `together` (Shift-click) so they play at the same time.
+ * The step of each arrow in a list of steps (groups of arrow ids, in play order): a group with a label number takes
+ * that number; a group without one follows the step before it as a sub-step (8, then 8.1, 8.2…).
  */
-export function togglePlayStep(steps: string[][], id: string, together: boolean): string[][] {
-  if (steps.some((g) => g.includes(id))) return steps.map((g) => g.filter((x) => x !== id)).filter((g) => g.length);
-  if (together && steps.length) return [...steps.slice(0, -1), [...steps[steps.length - 1], id]];
-  return [...steps, [id]];
+export function keysOfGroups(doc: FlowDocument, groups: string[][]): Map<string, number[]> {
+  const byId = new Map(doc.elements.map((e) => [e.id, e]));
+  const out = new Map<string, number[]>();
+  let prev: number[] | null = null;
+  for (const g of groups) {
+    let key: number[] | null = null;
+    for (const id of g) {
+      const e = byId.get(id);
+      const k = e?.type === 'connector' ? labelKey(e.text) : null;
+      if (k) { key = k; break; }
+    }
+    if (!key) key = !prev ? [1] : prev.length > 1 ? [prev[0], prev[1] + 1] : [prev[0], 1];
+    for (const id of g) out.set(id, key);
+    prev = key;
+  }
+  return out;
 }
 
 /**
- * What each arrow in the play order is called: its step number, plus a letter when it shares the step with others
- * (4a, 4b play together). Arrows not in the order aren't in the map.
+ * Click in "Set play order": an arrow in the playlist comes out (later steps close up); otherwise it joins the last
+ * step (Shift) or takes its own next step. `error` says why nothing changed.
  */
-export function playStepLabels(steps: string[][]): Map<string, string> {
+export function togglePlay(doc: FlowDocument, id: string, together: boolean): { doc: FlowDocument; error?: string } {
+  const e = doc.elements.find((x) => x.id === id);
+  if (e?.type !== 'connector') return { doc };
+  if (playing(e)) return { doc: { ...doc, elements: setActive(doc.elements, id, false).elements } };
+  const groups = groupsOf(doc);
+  const r = together && groups.length ? joinStep(doc.elements, id, groups[groups.length - 1].key) : setActive(doc.elements, id, true);
+  // the arrow now plays as a travelling highlight, as every arrow in a play order does
+  const elements = r.elements.map((x) => (x.id === id && x.type === 'connector' && x.seq?.on && x.seq.f ? asPlaying(x) : x));
+  return { doc: { ...doc, elements }, error: r.error };
+}
+
+/** What each arrow in the playlist is called: its step ("4"), with a letter when it plays with others ("4a", "4b"). */
+export function playStepLabels(doc: FlowDocument): Map<string, string> {
   const out = new Map<string, string>();
-  steps.forEach((g, k) => g.forEach((id, i) => out.set(id, g.length > 1 && i < 26 ? `${k + 1}${String.fromCharCode(97 + i)}` : `${k + 1}`)));
+  for (const g of groupsOf(doc)) {
+    const text = keyText(g.key);
+    g.ids.forEach((id, i) => out.set(id, g.ids.length > 1 && i < 26 ? `${text}${String.fromCharCode(97 + i)}` : text));
+  }
   return out;
 }
 
@@ -387,16 +421,16 @@ export function withFollowers(doc: FlowDocument, steps: string[][], only?: Set<s
   return out;
 }
 
-/** Back to all arrows animating together: remove play windows. */
+/** Take arrows out of the playlist for good: their numbers are removed and they keep their own animation. */
 export function clearPlayOrder(doc: FlowDocument, ids: string[]): FlowDocument {
   const want = new Set(ids);
   return {
     ...doc,
     elements: doc.elements.map((e) => {
-      if (!want.has(e.id) || e.type !== 'connector' || !e.anim?.window) return e;
-      const { window: _w, ...rest } = e.anim;
-      void _w;
-      return { ...e, anim: rest };
+      if (!want.has(e.id) || e.type !== 'connector' || e.locked || !e.seq) return e;
+      const { seq: _s, ...rest } = e;
+      void _s;
+      return rest;
     }),
   };
 }
@@ -420,7 +454,7 @@ function withTop(text: string, top: string): string {
  * of the followers (one whose number was just removed goes to the end).
  */
 export function labelStepsKeeping(doc: FlowDocument, drop: string[] = []): string[][] {
-  const placed = new Set(doc.elements.filter((e) => e.type === 'connector' && !!e.anim?.window && !drop.includes(e.id)).map((e) => e.id));
+  const placed = new Set(doc.elements.filter((e) => playing(e) && !drop.includes(e.id)).map((e) => e.id));
   return withFollowers(doc, numberedSteps(doc), placed);
 }
 
@@ -469,6 +503,7 @@ export function renumberSteps(doc: FlowDocument): { doc: FlowDocument; changed: 
   const steps = readPlaySteps(doc).length ? readPlaySteps(doc) : labelSteps(doc);
   const byId = new Map(doc.elements.map((e) => [e.id, e]));
   const newText = new Map<string, string>();
+  const keyOf = new Map<string, number[]>(); // the playlist numbers to match the new labels
   const tops = new Map<string, string>(); // old "8a" -> new "7a"
   const firstOf = new Map<number, number>(); // old 8 -> new 7
   let k = 0;
@@ -485,11 +520,15 @@ export function renumberSteps(doc: FlowDocument): { doc: FlowDocument; changed: 
       if (!tops.has(`${x.s.n}${x.s.sub}`)) tops.set(`${x.s.n}${x.s.sub}`, t);
       if (!firstOf.has(x.s.n)) firstOf.set(x.s.n, k);
       newText.set(x.c.id, withTop(x.c.text, t));
+      keyOf.set(x.c.id, [k]);
     });
   }
   for (const { c, s } of deeper) {
     const t = tops.get(`${s.n}${s.sub}`) ?? (firstOf.has(s.n) ? `${firstOf.get(s.n)}${s.sub}` : null);
-    if (t) newText.set(c.id, withTop(c.text, t));
+    if (t) {
+      newText.set(c.id, withTop(c.text, t));
+      keyOf.set(c.id, [Number.parseInt(t, 10), ...s.path.split('.').filter(Boolean).map((p) => Number.parseInt(p, 10))]);
+    }
   }
   let changed = 0;
   const elements = doc.elements.map((e) => {
@@ -498,7 +537,7 @@ export function renumberSteps(doc: FlowDocument): { doc: FlowDocument; changed: 
     changed++;
     return { ...e, text: t };
   });
-  return { doc: { ...doc, elements }, changed };
+  return { doc: writeKeys({ ...doc, elements }, keyOf), changed };
 }
 
 /**

@@ -31,6 +31,9 @@ import { addConnectedCopy, canQuickConnect, type Side } from './quickConnect';
 import { cycleKeyHeld } from '../ui/modifiers';
 import * as pages from './pages';
 import * as seq from './sequence';
+import * as audit from '../lint/playAudit';
+import type { AnimIssue } from '../lint/playAudit';
+import { removeArrows, type PlaylistReport } from '../model/playlist';
 import { looksLikeMermaid, parseMermaid } from '../import/mermaid';
 import { buildMermaid } from '../import/mermaidBuild';
 import { isSequence, parseSequence } from '../import/mermaidSequence';
@@ -168,7 +171,10 @@ export function cloneElements(doc: FlowDocument, els: DiagramElement[], dx: numb
         if (end.elementId) end.elementId = idMap.get(end.elementId) ?? (getElement(doc, end.elementId) ? end.elementId : null);
       }
       n.bends = n.bends.map((b) => ({ x: b.x + dx, y: b.y + dy }));
-      if (n.anim?.window && !keepPlayOrder) n.anim = withoutPlaySlot(n.anim);
+      // copies never carry playlist numbers (a duplicated page keeps them); each gets a new reference
+      delete n.ref;
+      if (!keepPlayOrder) delete n.seq;
+      if (n.anim?.window) n.anim = withoutPlaySlot(n.anim);
     } else { n.x += dx; n.y += dy; }
     return n;
   });
@@ -251,7 +257,7 @@ export function copyStyle() {
 export function applyStyle(ids: string[], s: ToolStyle) {
   D().commit((d) => mapElements(d, ids, (e) => {
     if (e.locked) return e;
-    if (e.type === 'connector') return { ...e, style: { ...s.style, fillStyle: 'none' }, textStyle: { ...s.textStyle }, ...(s.routing ? { routing: s.routing } : {}), ...(s.curvature !== undefined ? { curvature: s.curvature } : {}), ...(s.elbowRadius !== undefined ? { elbowRadius: s.elbowRadius } : {}), ...(s.headSize !== undefined ? { headSize: s.headSize } : {}), ...(s.endHead ? { endHead: s.endHead, startHead: s.startHead ?? 'none' } : {}), ...(s.connectorAnim ? { anim: { ...withoutPlaySlot(s.connectorAnim), ...(e.anim?.window ? { window: e.anim.window } : {}) } } : {}) }; // each arrow keeps its own place in the play order
+    if (e.type === 'connector') return { ...e, style: { ...s.style, fillStyle: 'none' }, textStyle: { ...s.textStyle }, ...(s.routing ? { routing: s.routing } : {}), ...(s.curvature !== undefined ? { curvature: s.curvature } : {}), ...(s.elbowRadius !== undefined ? { elbowRadius: s.elbowRadius } : {}), ...(s.headSize !== undefined ? { headSize: s.headSize } : {}), ...(s.endHead ? { endHead: s.endHead, startHead: s.startHead ?? 'none' } : {}), ...(s.connectorAnim ? { anim: withoutPlaySlot(s.connectorAnim) } : {}) }; // each arrow keeps its own place in the play order
     return { ...e, style: { ...s.style }, textStyle: { ...s.textStyle, ...(e.type === 'text' ? { padding: e.textStyle.padding } : {}) }, ...(s.shapeAnim ? { anim: { ...s.shapeAnim } } : {}) } as DiagramElement;
   }));
 }
@@ -408,7 +414,7 @@ export function importMermaid(text: string, dir?: LayoutDir): boolean {
   // arrows numbered in their labels ("1.", "2.", "4a."…) play in that order
   // two or more numbered arrows: play in label order (unnumbered arrows follow the one before them)
   const numbered = seq.numberedSteps(r.doc).reduce((t, g) => t + g.length, 0);
-  const withOrder = numbered >= 2 ? fitLoopToPlay(seq.applyPlaySteps(r.doc, seq.labelSteps(r.doc))) : r.doc;
+  const withOrder = numbered >= 2 ? fitLoopToPlay(seq.writeKeys(r.doc, seq.keysOfGroups(r.doc, seq.labelSteps(r.doc)), { reset: true, travel: true })) : r.doc;
   D().commit(() => withOrder);
   u.setTool('select');
   u.select(r.ids);
@@ -484,8 +490,9 @@ export function playOrderClick(id: string, together: boolean) {
   const doc = D().doc;
   const c = getElement(doc, id);
   if (!c || c.type !== 'connector' || c.bar || c.locked) return;
-  const steps = seq.togglePlayStep(seq.readPlaySteps(doc), id, together);
-  D().commit(() => fitLoopToPlay(seq.applyPlaySteps(doc, steps)));
+  const r = seq.togglePlay(doc, id, together);
+  if (r.error) { U().toast(r.error, 'error'); return; }
+  D().commit(() => fitLoopToPlay(r.doc));
 }
 
 /**
@@ -497,7 +504,7 @@ export function playInLabelOrder() {
   const numbered = seq.numberedSteps(doc);
   const steps = seq.labelSteps(doc);
   if (!numbered.length) { U().toast('No arrow labels start with a step number, like "1.", "2." or "4a."', 'error'); return; }
-  D().commit(() => fitLoopToPlay(seq.applyPlaySteps(doc, steps)));
+  D().commit((d) => fitLoopToPlay(seq.writeKeys(d, seq.keysOfGroups(d, seq.labelSteps(d)), { reset: true, travel: true })));
   const n = numbered.reduce((t, g) => t + g.length, 0), f = steps.reduce((t, g) => t + g.length, 0) - n;
   U().toast(`${n} numbered arrow${n === 1 ? '' : 's'}${f ? ` (+${f} following)` : ''} now play in label order (${steps.length} step${steps.length === 1 ? '' : 's'}, loop ${D().doc.animation.duration} s)`);
 }
@@ -516,7 +523,7 @@ export function afterLabelEdit(before: FlowDocument, after: FlowDocument, id: st
 
 /** A play order that came from the labels is worked out again after labels change (current page). */
 function keepLabelOrder(before: FlowDocument, after: FlowDocument, drop: string[] = []): FlowDocument {
-  return seq.orderFollowsLabels(before) ? fitLoopToPlay(seq.applyPlaySteps(after, seq.labelStepsKeeping(after, drop))) : after;
+  return seq.orderFollowsLabels(before) ? fitLoopToPlay(seq.writeKeys(after, seq.keysOfGroups(after, seq.labelStepsKeeping(after, drop)), { reset: true, travel: true })) : after;
 }
 
 /**
@@ -525,6 +532,10 @@ function keepLabelOrder(before: FlowDocument, after: FlowDocument, drop: string[
  */
 export function afterDelete(before: FlowDocument, after: FlowDocument): { doc: FlowDocument; shifted: number } {
   let d = after, shifted = 0;
+  // the playlist steps of deleted arrows close up, as a numbered list does (whatever the labels say)
+  const kept = new Set(after.elements.map((e) => e.id));
+  const gone = before.elements.filter((e) => e.type === 'connector' && !kept.has(e.id)).map((e) => e.id);
+  if (gone.length) d = { ...d, elements: removeArrows(before.elements, gone) };
   if (U().prefs.autoRenumberSteps) ({ doc: d, shifted } = seq.closeStepGaps(d, seq.deletedStepNumbers(before, after)));
   return { doc: keepLabelOrder(before, d), shifted };
 }
@@ -540,11 +551,17 @@ export function renumberedToast(shifted: number) {
  */
 export function renumberStepLabels() {
   const doc = D().doc;
-  const hadOrder = seq.readPlaySteps(doc).length > 0;
-  const r = seq.renumberSteps(doc);
   if (!seq.numberedSteps(doc).length) { U().toast('No arrow labels start with a step number, like "1.", "2." or "4a."', 'error'); return; }
-  D().commit(() => (hadOrder ? r.doc : fitLoopToPlay(seq.applyPlaySteps(r.doc, seq.labelSteps(r.doc)))));
-  U().toast(r.changed ? `Renumbered ${r.changed} arrow label${r.changed === 1 ? '' : 's'} to match the play order` : 'Step numbers already match the play order', 'success');
+  const hadOrder = seq.readPlaySteps(doc).length > 0;
+  let changed = 0;
+  D().commit((d) => {
+    // with no order yet, the label order becomes the playlist first, then the labels are tidied to match it
+    const base = hadOrder ? d : fitLoopToPlay(seq.writeKeys(d, seq.keysOfGroups(d, seq.labelSteps(d)), { reset: true, travel: true }));
+    const r = seq.renumberSteps(base);
+    changed = r.changed;
+    return hadOrder ? r.doc : fitLoopToPlay(r.doc);
+  });
+  U().toast(changed ? `Renumbered ${changed} arrow label${changed === 1 ? '' : 's'} to match the play order` : 'Step numbers already match the play order', 'success');
 }
 
 /**
@@ -558,7 +575,7 @@ export function playInLabelOrderAllPages() {
     const pd = { ...doc, elements: els };
     if (!seq.numberedSteps(pd).length) return els;
     pages++;
-    return seq.applyPlaySteps(pd, seq.labelSteps(pd)).elements;
+    return seq.writeKeys(pd, seq.keysOfGroups(pd, seq.labelSteps(pd)), { reset: true, travel: true }).elements;
   };
   const next: FlowDocument = { ...doc, elements: redo(doc.elements), pages: doc.pages.map((pg) => (pg.id === doc.activePage ? pg : { ...pg, elements: redo(pg.elements) })) };
   if (!pages) { U().toast('No arrow labels on any page start with a step number, like "1.", "2." or "4a."', 'error'); return; }
@@ -566,9 +583,27 @@ export function playInLabelOrderAllPages() {
   U().toast(`Play order updated from labels on ${pages} page${pages === 1 ? '' : 's'}`, 'success');
 }
 
+/** Animation ▸ Check animation: the page's playlist and arrow animation, with fixes. */
+export function openAnimCheck() {
+  U().openDialog('animCheck');
+}
+
+/** Fix one problem the check lists. One undo step. */
+export function fixAnimationProblem(issue: AnimIssue) {
+  D().commit((d) => audit.fixAnimation(d, issue.rule, issue.ids));
+  U().toast(issue.fix ? `Done: ${issue.fix.toLowerCase()}` : 'Done', 'success');
+}
+
+/** Fix every problem that has a one-click fix, on this page. One undo step. */
+export function fixAllAnimationProblems() {
+  let fixed = 0, left = 0;
+  D().commit((d) => { const r = audit.fixAllAnimation(d); fixed = r.fixed; left = r.left; return r.doc; });
+  U().toast(left ? `Fixed what could be fixed; ${left} problem${left === 1 ? '' : 's'} left to check by hand` : fixed ? 'Fixed' : 'Nothing to fix', left ? 'info' : 'success');
+}
+
 /** In "Set play order": start again, with every arrow animating all the time. */
 export function clearAllPlayOrder() {
-  D().commit((d) => seq.applyPlaySteps(d, []));
+  D().commit((d) => seq.writeKeys(d, new Map(), { reset: true }));
 }
 
 /**
@@ -1202,14 +1237,19 @@ export function replaceAllMatches() {
 }
 
 /** What opening a file says: a converted draw.io / Excalidraw file says so (and that Save makes a .flowsketch copy). */
-export function openedToast(r: { doc: FlowDocument; warnings: string[]; format: string }) {
+export function openedToast(r: { doc: FlowDocument; warnings: string[]; format: string; playlist?: PlaylistReport }) {
   if (r.format !== 'flowsketch') {
     const n = r.doc.pages.length;
     U().toast(`Imported “${r.doc.title}” from ${r.format}${n > 1 ? ` (${n} pages)` : ''}. Save keeps it as a FlowSketch file; the original isn't changed.${r.warnings.length ? ` ${r.warnings.length} thing(s) couldn't be brought over, e.g. ${r.warnings[0]}` : ''}`, r.warnings.length ? 'info' : 'success');
     return;
   }
-  if (r.warnings.length) U().toast(`Opened with ${r.warnings.length} repair(s): ${r.warnings[0]}`, 'info');
-  else U().toast(`Opened “${r.doc.title}”`, 'success');
+  const pl = r.playlist;
+  U().setPlaylistReport(pl ?? null);
+  const parts = [`Opened “${r.doc.title}”`];
+  if (pl) parts.push(`converted the play order to arrow numbers (${pl.refs} arrow${pl.refs === 1 ? '' : 's'}${pl.stripped.length ? `, ${pl.stripped.length} label number${pl.stripped.length === 1 ? '' : 's'} removed` : ''})`);
+  if (pl?.conflicts.length) parts.push(`${pl.conflicts.length} to check (Animation ▸ Check animation)`);
+  if (r.warnings.length) parts.push(`${r.warnings.length} repair${r.warnings.length === 1 ? '' : 's'}: ${r.warnings[0]}`);
+  U().toast(parts.join(' · '), r.warnings.length || pl?.conflicts.length ? 'info' : 'success');
 }
 
 // ---- export: Mermaid -------------------------------------------------------------------------------------------
@@ -1256,8 +1296,6 @@ export function focusItems(want: string[]) {
 export function fixLintIssue(issue: LintIssue) {
   const doc = D().doc;
   switch (issue.fix?.kind) {
-    case 'renumber': renumberStepLabels(); return;
-    case 'labelOrder': playInLabelOrder(); return;
     case 'routeArrows': {
       const arrows = issue.ids.filter((id) => getElement(doc, id)?.type === 'connector');
       const r = routeArrowsAround(doc, arrows);

@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { applyPlaySteps } from './playHelpers';
 import { defaultToolStyle, makeConnector, makeShape, newDocument } from '../src/model/defaults';
 import { afterLabelEdit, applyStyle, cloneElements, deleteSelection, playInLabelOrderAllPages, renumberStepLabels, styleOf } from '../src/store/commands';
 import { playSchedule } from '../src/engine/render';
 import { sanitizeToolStyle } from '../src/model/schema';
 import { useDoc } from '../src/store/docStore';
 import { useUI } from '../src/store/uiStore';
-import { applyPlaySteps, labelSteps, makeRoomForStep, orderFollowsLabels, readPlaySteps, renumberSteps } from '../src/store/sequence';
+import { labelSteps, makeRoomForStep, orderFollowsLabels, readPlaySteps, renumberSteps } from '../src/store/sequence';
 import type { ConnectorElement, FlowDocument } from '../src/model/types';
 
 /** A chain of arrows with these labels, in that order along the chain. */
@@ -170,7 +171,7 @@ describe('closing gaps', () => {
 describe('new arrows and the play order', () => {
   beforeEach(() => useUI.setState((s) => ({ prefs: { ...s.prefs, autoRenumberSteps: true } })));
   const ordered = (labels: string[]) => { const { doc, ids } = chain(labels); return { doc: applyPlaySteps(doc, labelSteps(doc)), ids }; };
-  const lastStep = (d: FlowDocument) => playSchedule(d).steps.at(-1)!.ids;
+  const seqOf = (d: FlowDocument, id: string) => (d.elements.find((e) => e.id === id) as ConnectorElement).seq;
 
   it('a style taken from an arrow in the order never carries its place (tool defaults, paste style, copies)', () => {
     const { doc, ids } = ordered(['1. a', '2. b', '3. c']);
@@ -180,32 +181,33 @@ describe('new arrows and the play order', () => {
     expect(makeConnector({ x: 0, y: 0 }, { x: 9, y: 0 }, { ...defaultToolStyle('arrow'), connectorAnim: { window: [0.2, 0.3] } } as never).anim?.window).toBeUndefined();
     const [copy] = cloneElements(doc, [two], 10, 10) as ConnectorElement[];
     expect(copy.anim?.window).toBeUndefined();
-    expect((cloneElements(doc, [two], 0, 0, true)[0] as ConnectorElement).anim?.window).toEqual(two.anim!.window); // a duplicated page keeps its order
+    expect((cloneElements(doc, [two], 0, 0, true)[0] as ConnectorElement).seq).toEqual(two.seq); // a duplicated page keeps its order
+    expect((cloneElements(doc, [two], 10, 10)[0] as ConnectorElement).seq).toBeUndefined(); // a copy isn't in the order
     useDoc.getState().load(doc);
     applyStyle([ids[2]], styleOf(two)); // paste style: arrow 3 keeps its own place
     expect(readPlaySteps(useDoc.getState().doc)).toEqual([[ids[0]], [ids[1]], [ids[2]]]);
   });
 
-  it('1) a new arrow plays last; 2) labelling it places it; 3) a label without a clear number keeps it last', () => {
+  it('1) a new arrow is not in the order (it keeps its own animation); 2) labelling it places it; 3) a label without a clear number leaves it out', () => {
     const { doc, ids } = ordered(['1. a', '2. b', '3. c']);
     const shapes = doc.elements.filter((e) => e.type === 'shape');
     const fresh = makeConnector({ x: 0, y: 0, elementId: shapes[3].id }, { x: 0, y: 0, elementId: shapes[0].id }, defaultToolStyle('arrow'));
     const before = { ...doc, elements: [...doc.elements, fresh] };
-    expect(lastStep(before)).toEqual([fresh.id]); // 1) plays after step 3
+    expect(readPlaySteps(before).flat()).not.toContain(fresh.id); // 1) not in the order: it animates on its own
     const r = afterLabelEdit(before, relabel(before, fresh.id, '2. new'), fresh.id, '', '2. new');
     expect(readPlaySteps(r.doc)).toEqual([[ids[0]], [fresh.id], [ids[1]], [ids[2]]]); // 2) it is step 2, the rest move up
     expect(texts(r.doc, ids)).toEqual(['1. a', '3. b', '4. c']);
     const oops = afterLabelEdit(before, relabel(before, fresh.id, 'two'), fresh.id, '', 'two');
     expect(readPlaySteps(oops.doc)).toEqual([[ids[0]], [ids[1]], [ids[2]]]); // 3) not placed…
-    expect(lastStep(oops.doc)).toEqual([fresh.id]); // …so it still plays last
+    expect(seqOf(oops.doc, fresh.id)).toBeUndefined(); // …so it stays out of the order
   });
 
-  it('removing an arrow\'s number moves it to the end (the others close up)', () => {
+  it('removing an arrow\'s number takes it out of the order (the others close up)', () => {
     const { doc, ids } = ordered(['1. a', '2. b', '3. c']);
     const r = afterLabelEdit(doc, relabel(doc, ids[1], 'b'), ids[1], '2. b', 'b');
     expect(texts(r.doc, ids)).toEqual(['1. a', 'b', '2. c']);
     expect(readPlaySteps(r.doc)).toEqual([[ids[0]], [ids[2]]]);
-    expect(lastStep(r.doc)).toEqual([ids[1]]);
+    expect(seqOf(r.doc, ids[1])).toBeUndefined();
   });
 
   it('an arrow in the order with its animation turned off is skipped: no gap where it was', () => {

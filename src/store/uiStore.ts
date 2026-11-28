@@ -1,5 +1,6 @@
 // Tool / interaction / selection / viewport / playback / preference state.
 // Preferences (including remembered per-tool styles) persist in localStorage.
+import type { PlaylistReport } from '../model/playlist';
 import type { AiReview } from '../ai/review';
 import type { PageDiff } from '../ai/diff';
 import { create } from 'zustand';
@@ -10,7 +11,7 @@ import { sanitizeToolStyle, SHAPE_KINDS } from '../model/schema';
 export type Theme = 'light' | 'dark' | 'system';
 export type DialogId =
   | null | 'gif' | 'image' | 'svg' | 'video' | 'animation' | 'shortcuts' | 'help' | 'templates'
-  | 'prefs' | 'docprops' | 'recent' | 'about' | 'shapes' | 'whatsnew' | 'iconlibs' | 'mermaid' | 'ai' | 'aiEdit' | 'aiReview';
+  | 'prefs' | 'docprops' | 'recent' | 'about' | 'shapes' | 'whatsnew' | 'iconlibs' | 'mermaid' | 'ai' | 'aiEdit' | 'aiReview' | 'animCheck';
 
 export interface Prefs {
   toolStyles: Record<string, ToolStyle>;
@@ -113,6 +114,8 @@ interface UIState {
   playing: boolean;
   time: number;
   dialog: DialogId;
+  /** What opening the file converted to the playlist numbers (schema v20); Check animation shows it. */
+  playlistReport: PlaylistReport | null;
   presentation: boolean;
   copiedStyle: ToolStyle | null;
   prefs: Prefs;
@@ -153,6 +156,7 @@ interface UIActions {
   setReviewHidden(keys: string[]): void;
   setTime(t: number): void;
   openDialog(d: DialogId): void;
+  setPlaylistReport(r: PlaylistReport | null): void;
   setPresentation(p: boolean): void;
   setCopiedStyle(s: ToolStyle | null): void;
   updatePrefs(p: Partial<Prefs>): void;
@@ -188,6 +192,7 @@ export const useUI = create<UIState & UIActions>((set, get) => ({
   playing: false,
   time: 0,
   dialog: null,
+  playlistReport: null,
   presentation: false,
   copiedStyle: null,
   prefs: loadPrefs(),
@@ -217,6 +222,7 @@ export const useUI = create<UIState & UIActions>((set, get) => ({
   setPlaying(p) { set({ playing: p }); },
   setTime(t) { set({ time: t }); },
   openDialog(d) { set({ dialog: d, menuOpen: null }); },
+  setPlaylistReport(r) { set({ playlistReport: r }); },
   setPresentation(p) { set({ presentation: p }); },
   setCopiedStyle(s) { set({ copiedStyle: s }); },
   updatePrefs(p) {

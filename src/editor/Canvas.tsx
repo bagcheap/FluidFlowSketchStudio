@@ -11,7 +11,7 @@ import { renderDocumentAtTime, makeLookup, boxCorners, elementBounds, hasCamera,
 import { drawFrame } from '../engine/canvasRenderer';
 import { imageMap, onImageLoaded } from '../engine/images';
 import { connectorPath, isHorizontal, labelPlacement, moveElbowSegment, pointAt, tidyElbow } from '../engine/connectors';
-import { playStepLabels, readPlaySteps } from '../store/sequence';
+import { playStepLabels } from '../store/sequence';
 import { routeArrowsAround, spreadEnds } from '../layout/routeArrows';
 import { STILL } from '../engine/animation';
 import { toLocal, toWorld } from '../engine/connectors';
@@ -1234,7 +1234,7 @@ export function Canvas() {
     }
     if (playOrderMode) {
       // a numbered badge on every arrow: its step in the play order (hollow = not in the order, stays still while there is an order)
-      const stepOf = playStepLabels(readPlaySteps(doc)); // "4", or "4a", "4b" for arrows that play together
+      const stepOf = playStepLabels(doc); // "4", or "4a", "4b" for arrows that play together
       for (const el of doc.elements) {
         if (el.type !== 'connector' || el.bar) continue;
         const lifeline: boolean = isLifeline(el); // (a plain boolean, so the arrow's type isn't narrowed away)

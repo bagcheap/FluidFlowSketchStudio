@@ -1,6 +1,6 @@
 # Play order: numbers as metadata (design)
 
-Status: agreed rules; phase 1 in progress on branch `claude/play-order-metadata`.
+Status: phase 1 (rules and migration) and step 2 (the app reads and writes the playlist, schema 20, migration on open, Check animation) are done on branch `claude/play-order-metadata`. Still to do: phases 2 to 5 below.
 
 ## Why
 
@@ -59,6 +59,23 @@ arrow carries its own playlist numbers, and label text has no effect on the anim
    messages take their order from message order) and sample regeneration use the metadata.
 5. **Phase 4:** the response leg in the renderer (a second window per arrow), arrowhead at the target only.
 6. **Phase 5:** cheatsheet CSV export and ID-matched import. Table view inside the app much later.
+
+## What step 2 does (and what it leaves for later)
+
+- The renderer's schedule groups arrows by their step (`playSchedule` in `engine/render.ts`). Rule 8 is implemented as
+  written: an arrow outside the playlist keeps its own animation; an arrow in it whose animation is off stays still.
+- Writers: Set play order, the click mode (`togglePlay`), label-driven orders (`writeKeys` with `keysOfGroups`), the
+  importers, renumbering, deleting and label edits. Writing an order sets the arrows to travel (as before).
+- Label numbers still drive the editor's behaviour (typing makes room, deleting closes gaps, `keepLabelOrder` rebuilds the
+  playlist when it followed the labels). That is phase 3's job.
+- Not yet: the response (B) is stored and kept in order but not played (phase 4); the Inspector fields and hover text,
+  and default placement of new arrows (rule 1), are phase 2. New arrows are unnumbered until then, so they keep their own
+  animation.
+- Check animation (`lint/playAudit.ts`) is the one place these problems are found. Its fixes carry matching label numbers
+  along, so a fix doesn't leave a label mismatch behind. Its rules: `not-animated`, `before-lead`, `outside-playlist`,
+  `label-mismatch`, `step-gap`, `loop-short`, `loop-long`. The AI has `check_animation`, `fix_animation` and `set_sequence`.
+- Files saved before schema 20 are converted when opened (`parseDocument`), and the conversion is reported. Autosaved
+  copies from before the upgrade are converted silently on the next start (the report is not shown there).
 
 ## Known consequence
 

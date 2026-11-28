@@ -177,7 +177,7 @@ export function makeConnector(start: Endpoint, end: Endpoint, tool: ToolStyle): 
   };
 }
 
-/** An arrow's animation without its place in a play order (`window`): a style or a copy never carries one. */
+/** An arrow's animation without a legacy play window (`window`, schema v19 and older): a style or a copy never carries one. */
 export function withoutPlaySlot<T extends { window?: unknown }>(a: T): Omit<T, 'window'> {
   const { window: _w, ...rest } = a;
   void _w;

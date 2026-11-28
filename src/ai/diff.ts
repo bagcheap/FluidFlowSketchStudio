@@ -19,14 +19,15 @@ function aspects(a: DiagramElement, b: DiagramElement): string[] {
   const out = new Set<string>();
   const ra = a as unknown as Record<string, unknown>, rb = b as unknown as Record<string, unknown>;
   for (const k of new Set([...Object.keys(ra), ...Object.keys(rb)])) {
-    if (k === 'seed' || JSON.stringify(ra[k]) === JSON.stringify(rb[k])) continue;
+    if (k === 'seed' || k === 'ref' || JSON.stringify(ra[k]) === JSON.stringify(rb[k])) continue;
     if (k === 'text') out.add('label');
     else if (k === 'style' || k === 'textStyle') out.add('style');
     else if (k === 'x' || k === 'y' || k === 'w' || k === 'h' || k === 'rotation' || k === 'bends' || k === 'routing' || k === 'labelPos' || k === 'labelOffset') out.add('position');
     else if (k === 'shape') out.add('shape');
     else if (k === 'start' || k === 'end') out.add('ends');
     else if (k === 'startHead' || k === 'endHead') out.add('arrowheads');
-    else if (k === 'anim') out.add(JSON.stringify((ra.anim as { window?: unknown } | undefined)?.window) !== JSON.stringify((rb.anim as { window?: unknown } | undefined)?.window) ? 'play order' : 'animation');
+    else if (k === 'seq') out.add('play order');
+    else if (k === 'anim') out.add('animation');
     else if (k === 'members') out.add('contents');
     else out.add(k);
   }

@@ -729,8 +729,8 @@ def main():
             app.click(along(cs[2], 0.3)); app.click(along(cs[0], 0.3))
             x, y = app.pt(*along(cs[1], 0.3)); page.keyboard.down('Shift'); page.mouse.click(x, y); page.keyboard.up('Shift'); page.wait_for_timeout(60)
             page.screenshot(path=f'{OUT}/play-order.png')
-            win = {e['id']: e.get('anim', {}).get('window') for e in app.els('connector') if e['id'] in [c['id'] for c in cs]}
-            assert win[cs[2]['id']][0] == 0 and win[cs[0]['id']] == win[cs[1]['id']] and win[cs[0]['id']][0] == 0.5, win
+            steps = {e['id']: (e.get('seq') or {}).get('f') for e in app.els('connector') if e['id'] in [c['id'] for c in cs]}
+            assert steps[cs[2]['id']] == [1] and steps[cs[0]['id']] == steps[cs[1]['id']] == [2], steps
             assert app.ui()['selection'] == [], 'clicks in the mode must not select'
             # it plays: step 1 = the third arrow alone, step 2 = the first two together
             L = app.doc()['animation']['duration']
@@ -742,7 +742,7 @@ def main():
             assert lit(mid(cs[0])) == [True, True, False], lit(mid(cs[0]))
             # clicking a numbered arrow takes it out; Esc finishes
             app.click(along(cs[2], 0.3))
-            assert not [e for e in app.els('connector') if e['id'] == cs[2]['id']][0].get('anim', {}).get('window')
+            assert not ([e for e in app.els('connector') if e['id'] == cs[2]['id']][0].get('seq') or {}).get('on')
             app.key('Escape')
             assert app.ui()['playOrderMode'] is False and not page.get_by_role('toolbar', name='Set play order').is_visible()
             while app.js('() => window.__flowsketch.history()')['past'] > h0: app.key('Control+z')
@@ -761,7 +761,7 @@ def main():
             page.get_by_label('Flowchart text').fill('graph LR\n  A -->|1. one| B\n  B -->|2. two| C\n  C -->|3. three| D\n  D -->|4a. up| E\n  D -->|4b. down| F\n  E -->|5. five| G')
             page.get_by_test_id('mermaid-insert').click(); page.wait_for_timeout(150)
             arrows = [e for e in app.els()[n0:] if e['type'] == 'connector']
-            starts = {e['text']: e['anim']['window'][0] for e in arrows}
+            starts = {e['text']: e['seq']['f'][0] for e in arrows}
             assert starts['4a. up'] == starts['4b. down'] and starts['3. three'] < starts['4a. up'] < starts['5. five'], starts
             page.get_by_role('menuitem', name='Animation').click()
             page.get_by_role('menuitem', name='Set play order…').click(); page.wait_for_timeout(100)
@@ -1371,7 +1371,7 @@ def main():
             page.keyboard.press('Control+a'); page.keyboard.type('3. fetch'); page.keyboard.press('Escape'); page.wait_for_timeout(100)
             a = arrows()
             assert set(a) >= {'1. ask', '2a. look up', '3. fetch', '4. reply'}, list(a)
-            steps = sorted((e['anim']['window'][0], e['text']) for e in a.values() if (e.get('anim') or {}).get('window'))
+            steps = sorted((e['seq']['f'][0], e['text']) for e in a.values() if (e.get('seq') or {}).get('on'))
             assert [t for _, t in steps] == ['1. ask', '2a. look up', '3. fetch', '4. reply'], steps
             # Renumber step labels tidies "2a" (now alone in its step) to "2"
             page.get_by_role('menuitem', name='Animation').click()
@@ -1391,11 +1391,11 @@ def main():
             n_before = len(app.els())
             app.tool('a'); app.drag(mid(box['C']), mid(box['E'])); page.wait_for_timeout(80)
             fresh = app.els()[n_before]
-            assert fresh['type'] == 'connector' and not (fresh.get('anim') or {}).get('window'), fresh.get('anim')
+            assert fresh['type'] == 'connector' and not (fresh.get('seq') or {}).get('on'), fresh.get('seq')
             page.keyboard.type('3. new'); page.wait_for_selector('.text-editor'); page.keyboard.press('Escape'); page.wait_for_timeout(100)
             a = arrows()
             assert set(a) >= {'1. ask', '2. look up', '3. new', '4. fetch', '5. reply'}, list(a)
-            steps = sorted((e['anim']['window'][0], e['text']) for e in a.values() if (e.get('anim') or {}).get('window'))
+            steps = sorted((e['seq']['f'][0], e['text']) for e in a.values() if (e.get('seq') or {}).get('on'))
             assert [t for _, t in steps] == ['1. ask', '2. look up', '3. new', '4. fetch', '5. reply'], steps
             # delete the new step 3 with the Delete key: 4 and 5 close up again, and the order follows
             new_id = arrows()['3. new']['id']
@@ -1404,13 +1404,41 @@ def main():
             assert app.ui()['selection'] == [new_id], app.ui()['selection']
             app.key('Delete'); page.wait_for_timeout(100)
             a = arrows()
-            steps = sorted((e['anim']['window'][0], e['text']) for e in a.values() if (e.get('anim') or {}).get('window'))
+            steps = sorted((e['seq']['f'][0], e['text']) for e in a.values() if (e.get('seq') or {}).get('on'))
             assert [t for _, t in steps] == ['1. ask', '2. look up', '3. fetch', '4. reply'], steps
             while app.js('() => window.__flowsketch.history()')['past'] > h0: app.key('Control+z')
             app.js('(v) => window.__flowsketch.setView(v)', v)
         trenumber()
 
-        @test('Review panel: lists likely mistakes as you edit; click selects; Renumber fixes a gap; hide; page snapshot for the AI tools')
+        @test('Check animation: lists problems with the playlist, Fix all closes the gap and keeps the labels in step; one undo')
+        def tcheckanim():
+            app.key('Escape')
+            v = app.ui()['view']
+            h0 = app.js('() => window.__flowsketch.history()')['past']
+            page.get_by_role('button', name='Add page').click(); page.wait_for_timeout(100)  # a page of its own: the check covers this page
+            app.js('() => window.__flowsketch.setView({x: 25000, y: 40000, zoom: 1})')
+            page.get_by_role('menuitem', name='Insert').click()
+            page.get_by_role('menuitem', name='Diagram from text (Mermaid)…').click()
+            page.get_by_label('Flowchart text').fill('flowchart LR\n  A -->|1. ask| B -->|3. query| C\n  C -->|4. reply| D')
+            page.get_by_test_id('mermaid-insert').click(); page.wait_for_timeout(150)
+            app.key('Escape'); app.key('Escape')
+            page.get_by_role('menuitem', name='Animation').click()
+            page.get_by_role('menuitem', name='Check animation…').click(); page.wait_for_timeout(120)
+            dlg = page.get_by_role('dialog', name='Check animation')
+            assert 'There is no step 2' in dlg.inner_text(), dlg.inner_text()
+            dlg.get_by_test_id('anim-fix-step-gap').click(); page.wait_for_timeout(120)
+            assert 'There is no step' not in dlg.inner_text() and 'Nothing to fix' in dlg.inner_text(), dlg.inner_text()
+            labels = sorted(e['text'] for e in app.els('connector'))
+            assert labels == ['1. ask', '2. query', '3. reply'], labels
+            dlg.locator('.modal-foot').get_by_role('button', name='Close', exact=True).click(); page.wait_for_timeout(80)
+            app.key('Control+z')
+            labels = sorted(e['text'] for e in app.els('connector'))
+            assert labels == ['1. ask', '3. query', '4. reply'], labels
+            while app.js('() => window.__flowsketch.history()')['past'] > h0: app.key('Control+z')
+            app.js('(v) => window.__flowsketch.setView(v)', v)
+        tcheckanim()
+
+        @test('Review panel: lists likely mistakes as you edit; click selects; hide; page snapshot for the AI tools')
         def treview():
             app.key('Escape')
             h0 = app.js('() => window.__flowsketch.history()')['past']
@@ -1425,15 +1453,11 @@ def main():
             panel = page.get_by_role('region', name='Review')
             assert panel.is_visible()
             text = panel.inner_text()
-            assert 'There is no step 2' in text and '“Alone” isn’t connected to anything' in text, text
+            assert '“Alone” isn’t connected to anything' in text and 'There is no step' not in text, text
             panel.screenshot(path=f'{OUT}/e2e-review.png')
             alone = [e for e in app.els() if e['type'] == 'shape' and e['text'] == 'Alone'][0]
             panel.get_by_role('button', name='Note “Alone” isn’t connected to anything', exact=True).click(); page.wait_for_timeout(80)
             assert app.ui()['selection'] == [alone['id']], app.ui()['selection']
-            panel.get_by_role('button', name='Renumber steps').click(); page.wait_for_timeout(400)
-            labels = sorted(e['text'] for e in app.els('connector'))
-            assert labels == ['1. ask', '2. query'], labels
-            assert 'There is no step 2' not in panel.inner_text()
             panel.get_by_role('button', name='Hide: “Alone” isn’t connected to anything').click(); page.wait_for_timeout(100)
             assert 'Nothing to fix on this page' in panel.inner_text() and 'Show 1 hidden' in panel.inner_text(), panel.inner_text()
             panel.get_by_role('button', name='Show 1 hidden').click(); page.wait_for_timeout(60)
@@ -1978,7 +2002,7 @@ def main():
             page.get_by_label('Flowchart text').fill('sequenceDiagram\n  A->>B: one\n  B->>C: two\n  C-->>B: three')
             page.get_by_test_id('mermaid-insert').click(); page.wait_for_timeout(150)
             new = app.els()[n0:]
-            msgs = sorted([e for e in new if e['type'] == 'connector' and e.get('anim', {}).get('window')], key=lambda e: e['anim']['window'][0])
+            msgs = sorted([e for e in new if e['type'] == 'connector' and (e.get('seq') or {}).get('on')], key=lambda e: e['seq']['f'][0])
             assert [m['text'] for m in msgs] == ['one', 'two', 'three'], [m.get('text') for m in msgs]
             L = app.doc()['animation']['duration']
             def lit(t):
@@ -1999,7 +2023,7 @@ def main():
             x, y = app.pt((ends['s']['x'] + ends['e']['x']) / 2, ends['s']['y'])
             page.mouse.click(x, y, button='right'); page.wait_for_selector('.ctx-menu')
             page.locator('.ctx-menu [role=menuitem]', has_text='Play arrows together').click(); page.wait_for_timeout(80)
-            assert not [e for e in app.els() if e['id'] == m['id']][0].get('anim', {}).get('window')
+            assert not ([e for e in app.els() if e['id'] == m['id']][0].get('seq') or {}).get('on')
             while app.js('() => window.__flowsketch.history()')['past'] > h0: app.key('Control+z')
             app.js('(v) => window.__flowsketch.setView(v)', v)
         tplayback()
@@ -2095,7 +2119,7 @@ def main():
                 app.key(f'{mod}+s')
             dl.value.save_as(saved_path)
             data = json.load(open(saved_path))
-            assert data['format'] == 'flowsketch' and data['schemaVersion'] == 19
+            assert data['format'] == 'flowsketch' and data['schemaVersion'] == 20
             page_els = [p for p in data['pages'] if p['id'] == data['activePage']][0]['elements']
             assert len(page_els) == len(app.els())
         t7()

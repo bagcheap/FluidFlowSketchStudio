@@ -115,7 +115,7 @@ export function reviewText(doc: FlowDocument, brief: DiagramBrief | null, includ
   const short = (id: string) => back.get(id) ?? '?';
   const pages = allPages(doc);
   const here = pages.find((p) => p.id === doc.activePage);
-  const steps = readPlaySteps(doc), names = playStepLabels(steps);
+  const steps = readPlaySteps(doc), names = playStepLabels(doc);
   const order = steps.length ? steps.map((g) => g.map((id) => `${names.get(id)} ${short(id)}`).join(' + ')).join(' → ') : 'all arrows play at the same time';
   const lint = lintPage(doc).slice(0, 40).map((i) => `- ${i.severity}: ${i.message} [${i.ids.map(short).join(', ')}]`);
   const notes = includeNotes ? doc.elements.filter((e) => e.note && !(e.type === 'connector' && (e.bar || isLifeline(e)))).slice(0, 200).map((e) => `- ${short(e.id)}: ${e.note!.replace(/\n/g, ' ').slice(0, 500)}`) : [];

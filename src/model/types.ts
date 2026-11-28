@@ -76,7 +76,8 @@ export interface ConnectorAnim {
   erase: boolean; // drawOn: erase from tail instead of vanishing
   delay: number; // seconds
   arrowPulse: boolean;
-  window?: [number, number]; // travelling highlight plays once, only in this part of the loop (fractions 0..1): sequence-diagram steps
+  /** Legacy (schema v19 and older): play windows. Converted to arrow playlist numbers on open; never written any more. */
+  window?: [number, number];
 }
 
 export type CaptionSize = 'small' | 'medium' | 'large';
@@ -239,7 +240,7 @@ export interface ExportPrefs {
   padding: number;
 }
 
-export const SCHEMA_VERSION = 19; // v2: icons (IconElement + FlowDocument.icons) · v3: gradient paints and bbox in icon parts · v4: containers · v5: round-trip arrow highlights · v6: rounded elbows (elbowRadius); curved arrows with no curve became straight · v7: pages (tabs) and sequence-diagram anchors beyond the box · v8: activation bars (ConnectorElement.bar) · v9: arrow play windows (message-by-message playback) · v10: arrow label width (labelWidth) · v11: arrowhead size (headSize) · v12: step captions and step focus (animation.captions / stepFocus) · v13: camera moves (animation.camera) · v14: page links and hover notes on items (link / note) · v15: line jumps (canvas.lineJumps) · v16: UML, ER and BPMN shapes and crow's-foot arrowheads · v17: highlight thickness (ConnectorAnim.highlightWidth) · v18: pause between steps and caption size/position (animation.stepPause / captionSize / captionPosition) · v19: diagram brief for AI review (FlowDocument.brief)
+export const SCHEMA_VERSION = 20; // v2: icons (IconElement + FlowDocument.icons) · v3: gradient paints and bbox in icon parts · v4: containers · v5: round-trip arrow highlights · v6: rounded elbows (elbowRadius); curved arrows with no curve became straight · v7: pages (tabs) and sequence-diagram anchors beyond the box · v8: activation bars (ConnectorElement.bar) · v9: arrow play windows (message-by-message playback) · v10: arrow label width (labelWidth) · v11: arrowhead size (headSize) · v12: step captions and step focus (animation.captions / stepFocus) · v13: camera moves (animation.camera) · v14: page links and hover notes on items (link / note) · v15: line jumps (canvas.lineJumps) · v16: UML, ER and BPMN shapes and crow's-foot arrowheads · v17: highlight thickness (ConnectorAnim.highlightWidth) · v18: pause between steps and caption size/position (animation.stepPause / captionSize / captionPosition) · v19: diagram brief for AI review (FlowDocument.brief) · v20: arrow playlist numbers as metadata (ConnectorElement.seq and ref, FlowDocument.arrowCounter; play windows and label numbers are converted on open)
 
 /**
  * One drawable piece of an icon: plain path data plus paint, in the icon's own units (w × h).

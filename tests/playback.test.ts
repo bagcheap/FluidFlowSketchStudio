@@ -49,12 +49,15 @@ describe('message-by-message playback', () => {
     const r = setPlayOrder(doc, msgs);
     expect(r.steps).toBe(4);
     const L = r.doc.animation.duration;
-    const win = (id: string) => ((r.doc.elements.find((e) => e.id === id) as ConnectorElement).anim!.window!);
-    expect(msgs.map((id) => win(id)[0])).toEqual([0, 0.25, 0.5, 0.75]);
-    for (let i = 0; i < 4; i++) {
-      const t = (i + 0.4) / 4 * L; // inside step i
-      msgs.forEach((id, j) => expect(lit(r.doc, id, t)).toBe(i === j));
-    }
+    // steps run top to bottom; each arrow's slice of the loop is as long as its travel
+    const win = (id: string) => playSchedule(r.doc).win.get(id)!;
+    const starts = msgs.map((id) => win(id)[0]);
+    expect(starts).toEqual([...starts].sort((a, b) => a - b));
+    expect(new Set(starts).size).toBe(4);
+    msgs.forEach((id, i) => {
+      const t = ((win(id)[0] + win(id)[1]) / 2) * L; // in the middle of its own step
+      msgs.forEach((other, j) => expect(lit(r.doc, other, t)).toBe(i === j));
+    });
     // seamless: the end of the loop looks like its start
     expect(JSON.stringify(renderDocumentAtTime(r.doc, 0).items)).toBe(JSON.stringify(renderDocumentAtTime(r.doc, L).items));
   });
@@ -63,9 +66,9 @@ describe('message-by-message playback', () => {
     const { doc, msgs } = seqDoc();
     const r = setPlayOrder(doc, msgs);
     const again = parseDocument(serializeDocument(r.doc)).doc;
-    expect((again.elements.find((e) => e.id === msgs[2]) as ConnectorElement).anim!.window).toEqual([0.5, 0.5 + 0.85 / 4]);
+    expect((again.elements.find((e) => e.id === msgs[2]) as ConnectorElement).seq).toMatchObject({ on: true, f: [3] });
     const back = clearPlayOrder(r.doc, msgs);
-    expect(msgs.every((id) => !(back.elements.find((e) => e.id === id) as ConnectorElement).anim?.window)).toBe(true);
+    expect(msgs.every((id) => !(back.elements.find((e) => e.id === id) as ConnectorElement).seq)).toBe(true);
     const bad = parseDocument({ format: 'flowsketch', schemaVersion: 9, elements: [{ id: 'c', type: 'connector', start: { x: 0, y: 0 }, end: { x: 9, y: 0 }, anim: { window: [0.8, 0.2] } }] }).doc;
     expect((bad.elements[0] as ConnectorElement).anim?.window).toBeUndefined();
   });
@@ -80,17 +83,17 @@ describe('message-by-message playback', () => {
     it('importing a sequence diagram plays it in order, with a loop long enough', () => {
       importMermaid(TEXT);
       const d = useDoc.getState().doc;
-      expect(messagesOf(d).every((c) => !!c.anim?.window)).toBe(true);
+      expect(messagesOf(d).every((c) => !!c.seq?.on && !!c.seq.f)).toBe(true);
       expect(d.animation.duration).toBeGreaterThanOrEqual(4 * 0.9);
     });
     it('Play arrows together / Play messages in order, each one undo step', () => {
       importMermaid('sequenceDiagram\n' + Array.from({ length: 8 }, (_, i) => `A->>B: m${i}`).join('\n'));
       playArrowsTogether();
-      expect(messagesOf(useDoc.getState().doc).some((c) => c.anim?.window)).toBe(false);
+      expect(messagesOf(useDoc.getState().doc).some((c) => !!c.seq)).toBe(false);
       useDoc.getState().commit((d) => ({ ...d, animation: { ...d.animation, duration: 2 } }));
       playMessagesInOrder();
       const d = useDoc.getState().doc;
-      expect(messagesOf(d).every((c) => c.anim?.window)).toBe(true);
+      expect(messagesOf(d).every((c) => !!c.seq?.on && !!c.seq.f)).toBe(true);
       expect(d.animation.duration).toBeCloseTo(Math.ceil(playSchedule(d).seconds * 10) / 10, 5); // set from the arrows at the shared speed
       expect(d.animation.duration).toBeGreaterThan(2);
       useDoc.getState().undo();

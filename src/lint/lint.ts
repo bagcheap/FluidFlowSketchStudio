@@ -6,14 +6,12 @@ import { connectorPath } from '../engine/connectors';
 import { elementBounds, makeLookup } from '../engine/render';
 import { SHAPE_LABELS } from '../engine/shapes';
 import { isLifeline } from '../editor/hitTest';
-import { labelStep, numberedSteps, orderFollowsLabels, readPlaySteps } from '../store/sequence';
 
 export type LintSeverity = 'error' | 'warning' | 'info';
 export type LintRule =
-  | 'loose-end' | 'through-shape' | 'overlap' | 'duplicate-step' | 'step-gap' | 'order-mismatch' | 'not-in-order'
-  | 'no-order' | 'unlabelled' | 'unconnected' | 'empty-container';
+  | 'loose-end' | 'through-shape' | 'overlap' | 'unlabelled' | 'unconnected' | 'empty-container';
 /** One-click remedies the editor offers (cmd.fixLintIssue). */
-export type LintFix = 'renumber' | 'labelOrder' | 'routeArrows' | 'delete' | 'separate';
+export type LintFix = 'routeArrows' | 'delete' | 'separate';
 
 export interface LintIssue {
   key: string; // stable while the issue stays the same (rule + items), for hiding it
@@ -128,31 +126,6 @@ export function lintPage(doc: FlowDocument): LintIssue[] {
     }
   }
 
-  // ---- step numbers and the play order ----
-  const numbered = arrows.map((c) => ({ c, s: labelStep(c.text) })).filter((x): x is { c: ConnectorElement; s: NonNullable<ReturnType<typeof labelStep>> } => !!x.s);
-  const same = new Map<string, string[]>();
-  for (const { c, s } of numbered) { const k = `${s.n}${s.sub}${s.path}`; same.set(k, [...(same.get(k) ?? []), c.id]); }
-  for (const [k, ids] of same) if (ids.length > 1) add('duplicate-step', 'warning', `${ids.length} arrows are numbered ${k}: they play together. If that’s intended, number them ${k}a, ${k}b…; otherwise give each its own number`, ids);
-  const tops = [...new Set(numbered.map((x) => x.s.n))].sort((a, b) => a - b);
-  if (tops.length) {
-    const missing: number[] = [];
-    for (let n = 1; n < tops[tops.length - 1] && missing.length < 20; n++) if (!tops.includes(n)) missing.push(n);
-    if (missing.length) {
-      add('step-gap', 'warning', missing.length === 1 ? `There is no step ${missing[0]}` : `Steps ${listNumbers(missing)} are missing`, numbered.map((x) => x.c.id), { kind: 'renumber', label: 'Renumber steps' });
-    }
-  }
-  const played = readPlaySteps(doc);
-  if (numbered.length >= 2 && !played.length) {
-    add('no-order', 'info', 'The arrows have step numbers but all play at the same time', numbered.map((x) => x.c.id), { kind: 'labelOrder', label: 'Play in label order' });
-  } else if (played.length && numberedSteps(doc).length && !orderFollowsLabels(doc)) {
-    add('order-mismatch', 'warning', 'The play order doesn’t follow the step numbers in the labels', numbered.map((x) => x.c.id), { kind: 'labelOrder', label: 'Play in label order' });
-  }
-  if (numbered.length) {
-    const inOrder = new Set(played.flat());
-    const after = arrows.filter((c) => !labelStep(c.text) && !inOrder.has(c.id) && !c.locked && c.anim?.mode !== 'none');
-    if (after.length) add('not-in-order', 'info', `${after.length === 1 ? `${cap(name(after[0].id))} has` : `${after.length} arrows have`} no step number, so ${after.length === 1 ? 'it plays' : 'they play'} after the numbered steps`, after.map((c) => c.id));
-  }
-
   // ---- labels and loose shapes ----
   const unlabelled = boxes.filter((b) => b.type === 'shape' && !b.text.trim() && !NO_LABEL_NEEDED.has(b.shape));
   if (unlabelled.length) add('unlabelled', 'info', `${unlabelled.length === 1 ? 'A shape has' : `${unlabelled.length} shapes have`} no label`, unlabelled.map((b) => b.id));
@@ -171,14 +144,3 @@ export function lintPage(doc: FlowDocument): LintIssue[] {
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-/** 2, 4 and 7 · 3–6 for a run. */
-function listNumbers(ns: number[]): string {
-  const runs: string[] = [];
-  for (let i = 0; i < ns.length;) {
-    let j = i;
-    while (j + 1 < ns.length && ns[j + 1] === ns[j] + 1) j++;
-    runs.push(j - i >= 2 ? `${ns[i]}–${ns[j]}` : j > i ? `${ns[i]}, ${ns[j]}` : `${ns[i]}`);
-    i = j + 1;
-  }
-  return runs.length > 1 ? `${runs.slice(0, -1).join(', ')} and ${runs[runs.length - 1]}` : runs[0];
-}

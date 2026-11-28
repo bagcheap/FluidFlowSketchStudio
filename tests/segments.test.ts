@@ -11,6 +11,8 @@ function arrowDoc(length: number, anim: Partial<ConnectorElement['anim']>) {
   d.elements = [c];
   return d;
 }
+/** The same arrow as the only step of a playlist (it plays as a travelling highlight in its step). */
+const inPlaylist = (d: ReturnType<typeof arrowDoc>) => ({ ...d, elements: d.elements.map((e) => ({ ...e, seq: { on: true, f: [1] } })) }) as typeof d;
 /** The highlight bars drawn at time t (solid lines in the highlight colour), as [from x, to x]. */
 function bars(d: ReturnType<typeof arrowDoc>, t: number) {
   return renderDocumentAtTime(d, t).items[0].parts
@@ -28,8 +30,8 @@ describe('Segments', () => {
   });
 
   it('in a play step: a train of n highlights following each other; the step lasts until the last arrives', () => {
-    const one = arrowDoc(600, { segments: 1, window: [0, 0.85] });
-    const four = arrowDoc(600, { segments: 4, window: [0, 0.85] });
+    const one = inPlaylist(arrowDoc(600, { segments: 1 }));
+    const four = inPlaylist(arrowDoc(600, { segments: 4 }));
     const s1 = playSchedule(one).seconds, s4 = playSchedule(four).seconds;
     expect(s4).toBeGreaterThan(s1);
     const { total, gap } = highlightTrain(600, 36, 4);

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { applyPlaySteps } from './playHelpers';
 import { currentStep, playSchedule, renderDocumentAtTime, stepCaption, STEP_DIM } from '../src/engine/render';
 import { defaultToolStyle, makeConnector, makeShape, newDocument } from '../src/model/defaults';
 import { parseDocument, serializeDocument } from '../src/model/schema';
-import { applyPlaySteps } from '../src/store/sequence';
+
 import type { ContainerElement, FlowDocument } from '../src/model/types';
 import { baseFields } from '../src/model/defaults';
 

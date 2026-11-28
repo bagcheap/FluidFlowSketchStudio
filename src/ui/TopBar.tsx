@@ -139,6 +139,7 @@ export function TopBar() {
       { sep: true },
       { label: 'Shape preset → selection', disabled: !hasSel, sub: Object.entries(cmd.SHAPE_PRESETS).map(([k, v]) => ({ label: k, run: () => cmd.applyAnimToSelection(v) })) },
       { label: 'Arrow flow type → selection', disabled: !hasSel, sub: Object.entries(cmd.ARROW_PRESETS).map(([k, v]) => ({ label: k, run: () => cmd.applyAnimToSelection(undefined, v) })) },
+      { label: 'Check animation…', note: 'find and fix problems', run: cmd.openAnimCheck },
       { label: 'Set play order…', note: 'click arrows in turn', run: cmd.startPlayOrder },
       { label: 'Play in label order', note: '1, 2, 4a+4b…', run: cmd.playInLabelOrder },
       { label: 'Play in label order on every page', run: cmd.playInLabelOrderAllPages },

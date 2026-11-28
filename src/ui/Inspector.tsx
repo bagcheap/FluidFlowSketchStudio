@@ -16,7 +16,7 @@ import { SHAPE_LABELS } from '../engine/shapes';
 import { iconTitle } from '../icons/sets';
 import { VENDORS } from '../icons/zipImport';
 import { SHAPE_KINDS } from '../model/schema';
-import { playStepLabels, readPlaySteps } from '../store/sequence';
+import { playStepLabels } from '../store/sequence';
 
 const ROUGH = [{ v: 0, label: 'Precise' }, { v: 0.7, label: 'Slight' }, { v: 1.5, label: 'Sketchy' }, { v: 2.6, label: 'Wild' }] as const;
 
@@ -283,7 +283,7 @@ export function Inspector() {
                 <Slider label="Length" value={ca.highlightLength} min={4} max={300} unit="px" overridden={'highlightLength' in connOv} onReset={() => resetConnAnimKey('highlightLength')} onChange={(v) => setConnAnim({ highlightLength: v })} hint="How long each moving highlight is" />
                 <Slider label="Thickness" value={ca.highlightWidth} min={0} max={12} step={0.5} unit="px" overridden={'highlightWidth' in connOv} onReset={() => resetConnAnimKey('highlightWidth')} onChange={(v) => setConnAnim({ highlightWidth: v })} hint="How much thicker the highlight is than the line" />
                 {roundTrip && <Slider label="Pause at turn-around" value={Math.round(ca.turnPause * 100)} min={0} max={60} unit="%" onChange={(v) => setConnAnim({ turnPause: v / 100 })} hint="Share of each round trip spent waiting at the far end before coming back" />}
-                <Slider label="Segments" value={ca.segments} min={1} max={8} onChange={(v) => setConnAnim({ segments: v })} hint={conn?.anim?.window ? "Highlights following each other along the arrow during its step" : "Highlights moving at the same time, evenly spaced"} />
+                <Slider label="Segments" value={ca.segments} min={1} max={8} onChange={(v) => setConnAnim({ segments: v })} hint={conn?.seq?.on && conn.seq.f ? "Highlights following each other along the arrow during its step" : "Highlights moving at the same time, evenly spaced"} />
                 <Toggle label="Rounded segment ends" checked={ca.roundCaps} onChange={(v) => setConnAnim({ roundCaps: v })} />
               </>}
               {ca.mode === 'drawOn' && <>
@@ -294,12 +294,11 @@ export function Inspector() {
               {ca.mode !== 'none' && <>
                 <Slider label="Delay" value={ca.delay} min={0} max={Math.max(1, doc.animation.duration)} step={0.1} unit="s" onChange={(v) => setConnAnim({ delay: v })} />
                 <Toggle label="Pulse arrowhead" checked={ca.arrowPulse} onChange={(v) => setConnAnim({ arrowPulse: v })} />
-                {conn?.anim?.window && (() => {
+                {conn?.seq?.on && conn.seq.f && (() => {
                   // message-by-message playback: which step this arrow is
-                  const all = readPlaySteps(useDoc.getState().doc);
-                  const step = playStepLabels(all).get(conn.id) ?? '?';
+                  const step = playStepLabels(useDoc.getState().doc).get(conn.id) ?? '?';
                   return (
-                    <p className="note">Plays as step {step} of {all.length}, one after another. In a step the highlight moves once at the shared play speed, so Speed and Delay don't apply. <button className="btn small" onClick={cmd.playArrowsTogether}>Play together</button></p>
+                    <p className="note">Plays as step {step} of the playlist, one after another. In a step the highlight moves once at the shared play speed, so Speed and Delay don't apply. <button className="btn small" onClick={cmd.playArrowsTogether}>Play together</button></p>
                   );
                 })()}
               </>}

@@ -1,7 +1,7 @@
 // The playlist: which arrow plays when, stored as numbers on each arrow (see docs/design/play-order.md). Pure rules:
 // numbering, making room, closing gaps, hiding and restoring, and the migration of files that stored the order as
 // play windows and numbers in labels. Nothing here touches the editor or the renderer. Works on one page's elements.
-import type { ConnectorElement, DiagramElement, FlowDocument, SeqKey } from './types';
+import type { ArrowSeq, ConnectorElement, DiagramElement, FlowDocument, SeqKey } from './types';
 
 export const MAX_STEP = 9999;
 export const MAX_DEPTH = 5; // sub-levels below a step
@@ -208,7 +208,7 @@ export function labelKey(text: string): SeqKey | null {
 }
 
 /** The number, and the punctuation after it, at the start of a label (removed by the migration). */
-const PREFIX = /^\s*\d{1,3}[a-z]?(?:\.\d{1,3}[a-z]?){0,5}(?=$|[\s.):\-])\s*[.):\-]?\s*/i;
+export const PREFIX = /^\s*\d{1,3}[a-z]?(?:\.\d{1,3}[a-z]?){0,5}(?=$|[\s.):\-])\s*[.):\-]?\s*/i;
 
 export interface PlaylistReport {
   /** Arrows whose label number was removed from the text, with the old and new text. */
@@ -294,4 +294,83 @@ export function migrateDocument(doc: FlowDocument): { doc: FlowDocument; report:
     return { ...pg, elements: r.elements };
   });
   return { doc: { ...doc, pages, elements, arrowCounter: ref }, report };
+}
+
+// ---- joining a step, closing every gap, references, and reading stored numbers ---------------------------------
+
+/** Put an arrow on a step that others already use (Shift-click, or the same number in labels): nothing shifts. */
+export function joinStep(els: Els, id: string, key: SeqKey): LegResult {
+  const c = arrowsOf(els).find((x) => x.id === id);
+  if (!c) return { elements: els, error: 'That arrow is not on this page.' };
+  if (c.locked) return { elements: els, error: 'That arrow is locked.' };
+  if (!validKey(key)) return { elements: els, error: 'That step is not a valid number.' };
+  let out = els;
+  // leaving its own step may close a gap (its old step), as for any removal
+  if (c.seq?.on && c.seq.f && cmpKey(c.seq.f, key) !== 0) out = closeGap(out, c.seq.f[0], { id, leg: 'f' });
+  const now = arrowsOf(out).find((x) => x.id === id)?.seq;
+  const b = now?.b && cmpKey(now.b, key) > 0 ? now.b : undefined;
+  out = replaceArrow(out, id, (x) => ({ ...x, seq: { on: true, f: key, ...(b ? { b } : {}) } }));
+  return { elements: out };
+}
+
+/** Close every empty whole step below the last one used, so the numbers run 1, 2, 3… (step 0 never closes). */
+export function closeAllGaps(els: Els): Els {
+  let out = els;
+  for (let n = maxStep(out); n >= 1; n--) {
+    if (entriesOf(out).some((e) => e.key[0] === n)) continue;
+    out = closeGap(out, n);
+  }
+  return out;
+}
+
+/** The label without its leading step number (and the punctuation after it). */
+export const stripNumber = (text: string): string => text.replace(PREFIX, '');
+
+/** Arrow references: A followed by at least four digits. */
+export const REF_RE = /^A\d{4,9}$/;
+export const refOf = (n: number): string => `A${String(n).padStart(4, '0')}`;
+
+/** Does this arrow take part in the playlist's numbering (and so has a reference)? Bars and static lines don't. */
+export const refable = (c: ConnectorElement): boolean => !c.bar && !(c.anim?.mode === 'none' && !c.seq?.f);
+
+/**
+ * Give every arrow of the document a reference that no other arrow has (new arrows, copies and duplicate or broken
+ * references get the next free one; the counter never goes back). Returns the same document when nothing changes.
+ * Pages are read in tab order, so a file's references come out the same each time.
+ */
+export function withRefs(doc: FlowDocument): FlowDocument {
+  const lists = doc.pages.length ? doc.pages.map((pg) => (pg.id === doc.activePage ? doc.elements : pg.elements)) : [doc.elements];
+  let max = 0;
+  for (const els of lists) for (const e of els) if (e.type === 'connector' && e.ref && REF_RE.test(e.ref)) max = Math.max(max, Number(e.ref.slice(1)));
+  let counter = Math.max(doc.arrowCounter ?? 1, max + 1);
+  const start = counter;
+  const seen = new Set<string>();
+  let changed = false;
+  const fixed = lists.map((els) => els.map((e) => {
+    if (e.type !== 'connector' || !refable(e)) return e;
+    if (e.ref && REF_RE.test(e.ref) && !seen.has(e.ref)) { seen.add(e.ref); return e; }
+    changed = true;
+    const ref = refOf(counter++);
+    seen.add(ref);
+    return { ...e, ref };
+  }));
+  if (!changed && counter === start && doc.arrowCounter === start) return doc;
+  if (!doc.pages.length) return { ...doc, elements: fixed[0], arrowCounter: counter };
+  const pages = doc.pages.map((pg, i) => (pg.id === doc.activePage ? pg : { ...pg, elements: fixed[i] }));
+  const current = doc.pages.findIndex((pg) => pg.id === doc.activePage);
+  return { ...doc, pages, elements: current >= 0 ? fixed[current] : doc.elements, arrowCounter: counter };
+}
+
+/**
+ * A stored playlist entry, read from a file: the request step is required (an arrow with no request is unnumbered),
+ * a response must come after it, and `on` defaults to in the playlist. Anything else is dropped.
+ */
+export function cleanSeq(v: unknown): ArrowSeq | undefined {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
+  const o = v as Record<string, unknown>;
+  const f = validKey(o.f);
+  if (!f) return undefined;
+  const b0 = validKey(o.b);
+  const b = b0 && cmpKey(b0, f) > 0 ? b0 : undefined;
+  return { on: o.on !== false, f, ...(b ? { b } : {}) };
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { applyPlaySteps } from './playHelpers';
 import { cameraView, contentBounds, makeLookup, playSchedule } from '../src/engine/render';
 import { CAM_CLOSE, CAM_MOVE, CAM_OPEN, groupShots, MIN_SHOT, toAspect } from '../src/engine/camera';
 import { connectorPath } from '../src/engine/connectors';
@@ -6,7 +7,7 @@ import { defaultToolStyle, makeConnector, makeShape, newDocument } from '../src/
 import { parseDocument, serializeDocument } from '../src/model/schema';
 import { setAnimation } from '../src/store/commands';
 import { useDoc } from '../src/store/docStore';
-import { applyPlaySteps } from '../src/store/sequence';
+
 import type { ConnectorElement, FlowDocument } from '../src/model/types';
 
 /** Five shapes in a long row, far apart, with arrows 1→2→3→4→5 playing in order. */

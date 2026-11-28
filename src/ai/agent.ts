@@ -35,7 +35,7 @@ How to work:
 - Work efficiently: you have a limited number of steps (each reply of yours is one step), so make several tool calls in one reply when they don't depend on each other, and don't re-read what you already know.
 - Use the read tools (get_item, find_items, get_play_order) only when you need details you don't have.
 - Place new shapes next to the shapes they relate to (add_shape with "near" and "place"), and inside the right container.
-- Arrows that are part of a numbered flow get step numbers at the start of their labels ("3. ", "4a. "). When you insert a step, renumber the later arrows (set_label), or call renumber_steps after changing the play order. Call play_in_label_order if the labels and the play order should match.
+- Arrows that light up in order are in the playlist: set_sequence gives an arrow its step (the steps after it move on as needed). Label text doesn't set the order. After changing the play order, call check_animation and fix what it lists (fix_animation).
 - Don't call auto_layout or apply_theme unless the request asks for a new layout or new colours: they move or recolour everything.
 - Never remove and re-add a container to move it, resize it or make room: use move (it carries its contents) or spread_out, and move_into to change what is in it. Keep containers' colours (each container's fill and line are in the page).
 - When you have finished changing, call lint once and fix problems you caused (for example route_arrows for an arrow that passes through a shape). If you have a snapshot tool, you may use it once to check the result.

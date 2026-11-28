@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { applyPlaySteps } from './playHelpers';
 import { makeLookup, playSchedule, renderDocumentAtTime } from '../src/engine/render';
 import { connectorPath } from '../src/engine/connectors';
 import { resolveConnectorAnim } from '../src/engine/animation';
 import { defaultToolStyle, makeConnector, makeShape, newDocument } from '../src/model/defaults';
 import { parseDocument, serializeDocument } from '../src/model/schema';
-import { clearAllPlayOrder, importMermaid, playInLabelOrder, playOrderClick } from '../src/store/commands';
+import { afterDelete, clearAllPlayOrder, importMermaid, playInLabelOrder, playOrderClick } from '../src/store/commands';
 import { useDoc } from '../src/store/docStore';
-import { applyPlaySteps, labelStep, labelSteps, playStepLabels, readPlaySteps, togglePlayStep } from '../src/store/sequence';
+import { keysOfGroups, labelStep, labelSteps, playStepLabels, readPlaySteps, togglePlay, writeKeys } from '../src/store/sequence';
 import type { ConnectorElement, FlowDocument } from '../src/model/types';
 
 const HL = '#3b82f6';
@@ -19,22 +20,34 @@ function fourArrows() {
 }
 const lit = (doc: FlowDocument, id: string, t: number) =>
   renderDocumentAtTime(doc, t).items.find((i) => i.id === id)!.parts.some((p) => p.k === 'line' && (p as { color: string }).color === HL);
+const seqOf = (doc: FlowDocument, id: string) => (doc.elements.find((e) => e.id === id) as ConnectorElement).seq;
 
 describe('set play order', () => {
-  it('clicks build steps; Shift adds to the last step; clicking again takes an arrow out', () => {
-    let s: string[][] = [];
-    s = togglePlayStep(s, 'a', false);
-    s = togglePlayStep(s, 'b', false);
-    s = togglePlayStep(s, 'c', true);
-    expect(s).toEqual([['a'], ['b', 'c']]);
-    s = togglePlayStep(s, 'd', false);
-    expect(s).toEqual([['a'], ['b', 'c'], ['d']]);
-    s = togglePlayStep(s, 'a', false); // out: later steps move up
-    expect(s).toEqual([['b', 'c'], ['d']]);
-    s = togglePlayStep(s, 'b', false);
-    s = togglePlayStep(s, 'c', false); // a step that empties disappears
-    expect(s).toEqual([['d']]);
-    expect(togglePlayStep([], 'x', true)).toEqual([['x']]); // Shift on the first click just starts the order
+  it('clicks build steps; Shift joins the last step; clicking a playing arrow again takes it out', () => {
+    const { doc, ids } = fourArrows();
+    const click = (d: FlowDocument, i: number, together = false) => togglePlay(d, ids[i], together).doc;
+    let d = click(doc, 0);
+    d = click(d, 1);
+    d = click(d, 2, true);
+    expect(readPlaySteps(d)).toEqual([[ids[0]], [ids[1], ids[2]]]);
+    d = click(d, 3);
+    expect(readPlaySteps(d)).toEqual([[ids[0]], [ids[1], ids[2]], [ids[3]]]);
+    d = click(d, 0); // out: later steps move up
+    expect(readPlaySteps(d)).toEqual([[ids[1], ids[2]], [ids[3]]]);
+    expect(seqOf(d, ids[0])?.on).toBe(false); // its number is kept, hidden
+    d = click(d, 1);
+    d = click(d, 2); // the step empties and the one after it moves up
+    expect(readPlaySteps(d)).toEqual([[ids[3]]]);
+    expect(togglePlay(doc, ids[0], true).doc.elements.find((e) => e.id === ids[0])).toMatchObject({ seq: { on: true, f: [1] } }); // Shift on the first click starts the order
+  });
+
+  it('deleting an arrow in the order closes its step up, whatever its label says (a message with no number)', () => {
+    const { doc, ids } = fourArrows();
+    const d = applyPlaySteps(doc, [[ids[0]], [ids[1]], [ids[2]], [ids[3]]]);
+    const after = { ...d, elements: d.elements.filter((e) => e.id !== ids[1]) };
+    const r = afterDelete(d, after);
+    expect(readPlaySteps(r.doc)).toEqual([[ids[0]], [ids[2]], [ids[3]]]);
+    expect(playStepLabels(r.doc).get(ids[3])).toBe('3'); // no gap at 2
   });
 
   it('the order is stored in the arrows and read back exactly (also from a saved file)', () => {
@@ -54,21 +67,28 @@ describe('set play order', () => {
     expect(at(0.8)).toEqual([false, true, false, false]); // step 3
   });
 
-  it('arrows left out of the order play after it, together; arrows that don\'t animate stay still; Clear takes every arrow out', () => {
+  it('arrows outside the playlist keep their own animation; an arrow whose animation is off stays still; clearing takes every arrow out', () => {
     const { doc, ids } = fourArrows();
     const d = applyPlaySteps(doc, [[ids[0]], [ids[1]]]);
-    const anim = (x: FlowDocument, id: string) => (x.elements.find((e) => e.id === id) as ConnectorElement).anim;
-    expect(anim(d, ids[2])?.window).toBeUndefined();
     const { win, steps } = playSchedule(d);
-    expect(steps.map((g) => g.ids)).toEqual([[ids[0]], [ids[1]], [ids[2], ids[3]]]); // an extra last step
-    expect(win.get(ids[2])![0]).toBeGreaterThan(win.get(ids[1])![0]);
+    expect(steps.map((g) => g.ids)).toEqual([[ids[0]], [ids[1]]]); // only the playlist's arrows play in steps
+    expect(win.has(ids[2])).toBe(false);
     const L = d.animation.duration;
-    expect(Array.from({ length: 40 }, (_, k) => lit(d, ids[2], (k / 40) * L)).some(Boolean)).toBe(true);
-    const still = { ...d, elements: d.elements.map((e) => (e.id === ids[2] ? { ...e, anim: { mode: 'none' as const } } : e)) } as FlowDocument;
-    for (let k = 0; k < 40; k++) expect(lit(still, ids[2], (k / 40) * L)).toBe(false); // animation off: never lights up
+    expect(Array.from({ length: 40 }, (_, k) => lit(d, ids[2], (k / 40) * L)).some(Boolean)).toBe(true); // it loops on its own
+    const still = { ...d, elements: d.elements.map((e) => (e.id === ids[1] ? { ...e, anim: { mode: 'none' as const } } : e)) } as FlowDocument;
+    for (let k = 0; k < 40; k++) expect(lit(still, ids[1], (k / 40) * L)).toBe(false); // animation off: never lights up
     expect([0.5, 1, 1.5, 2].some((t) => lit(doc, ids[2], t))).toBe(true); // without an order it animates as usual
     const cleared = applyPlaySteps(d, []);
-    expect(ids.every((id) => !anim(cleared, id)?.window)).toBe(true);
+    expect(ids.every((id) => !seqOf(cleared, id))).toBe(true);
+  });
+
+  it('a hidden arrow (taken out of the playlist) stays still and keeps its number', () => {
+    const { doc, ids } = fourArrows();
+    const d = applyPlaySteps(doc, [[ids[0]], [ids[1]]]);
+    const hidden = togglePlay(d, ids[0], false).doc;
+    expect(seqOf(hidden, ids[0])).toMatchObject({ on: false, f: [1] });
+    expect(playSchedule(hidden).win.has(ids[0])).toBe(false);
+    expect(readPlaySteps(hidden)).toEqual([[ids[1]]]);
   });
 
   it('clicking arrows in the editor builds the order, one undo step each, and sets the loop length', () => {
@@ -98,10 +118,8 @@ describe('set play order', () => {
     const travel = (id: string) => { const c = d.elements.find((e) => e.id === id) as ConnectorElement; const len = connectorPath(c, lookup).length; return len + Math.min(resolveConnectorAnim(d.animation, c).highlightLength, len); };
     const speed = (id: string) => { const [x, y] = s.win.get(id)!; return travel(id) / ((y - x) * s.seconds); };
     expect(speed(long.id) / speed(short.id)).toBeCloseTo(1, 6);
-    // the long arrow's step lasts much longer than the short one's
     const dur = (id: string) => { const [x, y] = s.win.get(id)!; return y - x; };
     expect(dur(long.id) / dur(short.id)).toBeGreaterThan(3);
-    // one more step: a longer loop
     expect(playSchedule(applyPlaySteps({ ...base, elements: [...base.elements, { ...short, id: 'extra' }] }, [[short.id], [long.id], ['extra']])).seconds).toBeGreaterThan(s.seconds);
   });
 
@@ -144,13 +162,16 @@ describe('set play order', () => {
     const { doc, ids } = fourArrows();
     const named = ['6b. later', '4a. first', 'not numbered', '6a. later too'];
     const d = { ...doc, elements: doc.elements.map((e) => { const i = ids.indexOf(e.id); return i < 0 ? e : { ...e, text: named[i] }; }) } as FlowDocument;
-    // step 4: 4a; then the unnumbered arrow out of the shape 4a leads into; step 6: 6a then 6b
+    // step 4: 4a; then the unnumbered arrow out of the shape 4a leads into (a sub-step of 4); step 6: 6a and 6b together
     expect(labelSteps(d)).toEqual([[ids[1]], [ids[2]], [ids[3], ids[0]]]);
-    expect(playStepLabels(labelSteps(d))).toEqual(new Map([[ids[1], '1'], [ids[2], '2'], [ids[3], '3a'], [ids[0], '3b']]));
+    const keys = writeKeys(d, keysOfGroups(d, labelSteps(d)), { reset: true, travel: true });
+    expect(playStepLabels(keys)).toEqual(new Map([[ids[1], '4'], [ids[2], '4.1'], [ids[0], '6a'], [ids[3], '6b']]));
   });
 
   it('badges name arrows that share a step with letters', () => {
-    expect(playStepLabels([['a'], ['b', 'c'], ['d'], ['e', 'f', 'g']])).toEqual(new Map([['a', '1'], ['b', '2a'], ['c', '2b'], ['d', '3'], ['e', '4a'], ['f', '4b'], ['g', '4c']]));
+    const { doc, ids } = fourArrows();
+    const d = writeKeys(doc, new Map([[ids[0], [4]], [ids[1], [4]], [ids[2], [4]], [ids[3], [5]]]), { reset: true });
+    expect(playStepLabels(d)).toEqual(new Map([[ids[0], '4a'], [ids[1], '4b'], [ids[2], '4c'], [ids[3], '5']]));
   });
 
   it('Play in label order, and imported flowcharts with numbered labels, play 1, 2, 3, 4a+4b, 5', () => {
@@ -162,18 +183,16 @@ describe('set play order', () => {
     // the unnumbered G --> H follows step 5 (which leads into G)
     const want = [[byText('1. one')], [byText('2. two')], [byText('3. three')], [byText('4a. left'), byText('4b. right')], [byText('5. five')], [plain.id]];
     expect(readPlaySteps(doc)).toEqual(want); // ordered on import
-    // after Clear, the command puts the same order back
     clearAllPlayOrder();
     expect(readPlaySteps(useDoc.getState().doc)).toEqual([]);
     playInLabelOrder();
     expect(readPlaySteps(useDoc.getState().doc)).toEqual(want);
-    // a flowchart with fewer than two numbered arrows isn't ordered on import
     useDoc.getState().replace((d) => ({ ...d, elements: [] }));
     importMermaid('graph LR\n  A -->|1. only| B\n  B --> C');
-    expect(readPlaySteps(useDoc.getState().doc)).toEqual([]);
+    expect(readPlaySteps(useDoc.getState().doc)).toEqual([]); // fewer than two numbered arrows: no order
   });
 
-  it('unnumbered arrows fanning out after a numbered one play together right after it; ones with nothing numbered leading in play after the order', () => {
+  it('unnumbered arrows fanning out after a numbered one play together right after it; ones with nothing numbered leading in stay out', () => {
     useDoc.getState().replace((d) => ({ ...d, elements: [] }));
     importMermaid('flowchart LR\n  U <-->|1. Ask| A\n  A <-->|2a. Query| G\n  A <-->|2b. Query| S\n  G -->|Enforces ACLs| P & Q & R\n  P --> Z\n  X -->|Unrelated| Y\n  A -->|3. Answer| U');
     const doc = useDoc.getState().doc;
@@ -184,17 +203,16 @@ describe('set play order', () => {
     expect(readPlaySteps(doc)).toEqual([by('1. Ask'), [...by('2a. Query'), ...by('2b. Query')], by('Enforces ACLs'), [pz], by('3. Answer')]);
     const lone = by('Unrelated')[0];
     expect(name(lone)).toBe('Unrelated');
-    expect(conns.find((c) => c.id === lone)!.anim?.window).toBeUndefined();
+    expect(seqOf(doc, lone)).toBeUndefined();
     const hl = (id: string, t: number) => {
       const c = conns.find((x) => x.id === id)!;
       const colour = resolveConnectorAnim(doc.animation, c).highlightColor;
       return renderDocumentAtTime(doc, t).items.find((i) => i.id === id)!.parts.some((p) => p.k === 'line' && (p as { color: string }).color === colour);
     };
     const L = doc.animation.duration;
-    expect(Array.from({ length: 40 }, (_, k) => hl(lone, (k / 40) * L)).some(Boolean)).toBe(true); // it plays…
-    // the fan-out arrows light up together, after step 2 and before step 3
+    expect(Array.from({ length: 40 }, (_, k) => hl(lone, (k / 40) * L)).some(Boolean)).toBe(true); // it animates on its own
     const { win } = playSchedule(doc);
-    expect(win.get(lone)![0]).toBeGreaterThan(win.get(by('3. Answer')[0])![0]); // …after the last step
+    expect(win.has(lone)).toBe(false);
     const fan = by('Enforces ACLs');
     expect(new Set(fan.map((id) => win.get(id)![0])).size).toBe(1);
     expect(win.get(fan[0])![0]).toBeGreaterThan(win.get(by('2a. Query')[0])![0]);
@@ -206,7 +224,6 @@ describe('set play order', () => {
     importMermaid('flowchart LR\n  A -->|7. seven| B\n  B <-->|8a. Graph| G\n  G <-->|8a.2. OneDrive| OD\n  G <-->|8a.1. SPO| SPO\n  B <-->|8b. SNOW| S\n  G <-->|8a.10. Tenth| X\n  B -->|9. nine| A');
     const doc = useDoc.getState().doc;
     const txt = (id: string) => (doc.elements.find((e) => e.id === id) as { text: string }).text;
-    // (arrows in one step play together; compare each step as a set)
     expect(readPlaySteps(doc).map((g) => g.map(txt).sort())).toEqual([['7. seven'], ['8a. Graph', '8b. SNOW'], ['8a.1. SPO', '8a.10. Tenth', '8a.2. OneDrive'], ['9. nine']]);
   });
 });

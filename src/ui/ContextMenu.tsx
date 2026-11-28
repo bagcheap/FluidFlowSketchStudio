@@ -50,7 +50,7 @@ function selectionItems(): MenuItem[] {
       { label: 'Swap direction', run: () => cmd.swapDirection() } as MenuItem,
       { label: 'Route around shapes', run: cmd.routeArrows } as MenuItem,
       { label: 'Set play order…', note: 'click arrows in turn', run: cmd.startPlayOrder } as MenuItem,
-      els.some((e) => e.type === 'connector' && e.anim?.window)
+      els.some((e) => e.type === 'connector' && !!e.seq?.on && !!e.seq.f)
         ? { label: 'Play arrows together', run: cmd.playArrowsTogether } as MenuItem
         : { label: 'Play in order', note: 'one after another', run: cmd.playMessagesInOrder, disabled: els.filter((e) => e.type === 'connector').length < 2 } as MenuItem,
     ] : []),

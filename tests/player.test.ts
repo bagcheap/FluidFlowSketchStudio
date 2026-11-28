@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { applyPlaySteps } from './playHelpers';
 import { playSchedule } from '../src/engine/render';
 import { defaultToolStyle, makeConnector, makeShape, newDocument } from '../src/model/defaults';
 import { MAX_NOTE, parseDocument, serializeDocument } from '../src/model/schema';
 import { setLink, setNote } from '../src/store/commands';
 import { useDoc } from '../src/store/docStore';
 import { addPage, deletePage, switchPage } from '../src/store/pages';
-import { applyPlaySteps } from '../src/store/sequence';
+
 import { nextSegment, prevStop, stepAt, stepStarts, stopAfter } from '../src/player/steps';
 import type { FlowDocument } from '../src/model/types';
 

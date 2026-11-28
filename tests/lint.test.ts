@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { defaultToolStyle, makeConnector, makeShape, newDocument } from '../src/model/defaults';
 import { lintPage, segmentHitsRect } from '../src/lint/lint';
 import { separateBoxes, separation, SEPARATE_GAP } from '../src/layout/separate';
-import { applyPlaySteps, labelSteps } from '../src/store/sequence';
 import { wrapInContainer } from '../src/store/containers';
 import type { ConnectorElement, ContainerElement, FlowDocument, ShapeElement } from '../src/model/types';
 
@@ -44,22 +43,6 @@ describe('lint', () => {
     const issues = lintPage(page(a, b, inner, small, e1, e2));
     expect(issues.filter((i) => i.rule === 'overlap').map((i) => i.ids)).toEqual([[a.id, b.id]]);
     expect(issues.find((i) => i.rule === 'overlap')!.fix).toEqual({ kind: 'separate', label: 'Move apart' });
-  });
-
-  it('step numbers: duplicates, gaps (with a renumber fix), arrows that play at once, a mismatched order, unnumbered arrows', () => {
-    const s = [0, 1, 2, 3, 4].map((i) => box(i * 200, 0, `S${i}`));
-    const one = arrow(s[0], s[1], '1. a'), twoA = arrow(s[1], s[2], '2. b'), twoB = arrow(s[1], s[3], '2. c'), four = arrow(s[2], s[4], '4. d'), plain = arrow(s[3], s[4], '');
-    const d = page(...s, one, twoA, twoB, four, plain);
-    const all = lintPage(d);
-    expect(all.find((i) => i.rule === 'duplicate-step')!.message).toContain('2 arrows are numbered 2');
-    expect(all.find((i) => i.rule === 'step-gap')).toMatchObject({ message: 'There is no step 3', fix: { kind: 'renumber' } });
-    expect(all.find((i) => i.rule === 'no-order')?.fix?.kind).toBe('labelOrder');
-    const ordered = applyPlaySteps(d, labelSteps(d));
-    expect(rules(ordered)).not.toContain('no-order');
-    expect(rules(ordered)).not.toContain('order-mismatch');
-    const shuffled = applyPlaySteps(d, [[four.id], [one.id], [twoA.id, twoB.id]]);
-    expect(rules(shuffled)).toContain('order-mismatch');
-    expect(lintPage(shuffled).find((i) => i.rule === 'not-in-order')!.ids).toEqual([plain.id]);
   });
 
   it('unlabelled and unconnected shapes, and empty containers (most serious first)', () => {
