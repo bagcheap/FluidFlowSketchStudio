@@ -64,7 +64,7 @@ You get a brief from the author (what the diagram shows, the system or domain, t
 Check the diagram against the brief and your knowledge of the domain:
 - factual: components, protocols, products, standards or claims that are wrong or outdated
 - missing: steps, components or connections the flow needs but the diagram leaves out
-- order: steps in the wrong order (arrow step numbers like "3." and the play order show the intended order)
+- order: steps in the wrong order (the play order shows the intended order; label text doesn't set it)
 - direction: arrows pointing the wrong way, or one-way where it should be two-way (or the other way round)
 - naming: wrong or inconsistent names and terms
 - consistency: the diagram contradicting itself or the brief

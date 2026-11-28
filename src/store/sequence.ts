@@ -7,7 +7,7 @@ import { baseFields, makeConnector, makeShape } from '../model/defaults';
 import { isLifeline } from '../editor/hitTest';
 import { BAR_W, makeLookup, playSchedule } from '../engine/render';
 import { connectorPath } from '../engine/connectors';
-import { cmpKey, joinStep, keyText, labelKey, parseKey, responseKey, setActive, setLeg } from '../model/playlist';
+import { cmpKey, joinStep, keyText, labelKey, parseKey, responseKey, setActive, setLeg, stripNumber } from '../model/playlist';
 import { resolveConnectorAnim } from '../engine/animation';
 
 export { BAR_W };
@@ -229,14 +229,34 @@ export function inReadingOrder(doc: FlowDocument, arrows: ConnectorElement[]): C
 const playing = (e: DiagramElement): e is ConnectorElement => e.type === 'connector' && !e.bar && !!e.seq?.on && !!e.seq.f;
 
 /**
- * Message-by-message playback: each arrow gets its own step, in reading order, so they light up one after another.
- * Returns the number of steps. Arrows elsewhere on the page keep their numbers (an equal step plays together).
+ * Message-by-message playback: each arrow gets its own step, so they light up one after another. By default the arrows
+ * are taken in reading order (top to bottom); `inGivenOrder` keeps the order of `ids` (a sequence diagram's messages come
+ * in the order the text gives them). Returns the number of steps. Arrows elsewhere on the page keep their numbers.
  */
-export function setPlayOrder(doc: FlowDocument, ids: string[]): { doc: FlowDocument; steps: number } {
+export function setPlayOrder(doc: FlowDocument, ids: string[], inGivenOrder = false): { doc: FlowDocument; steps: number } {
   const want = new Set(ids);
-  const arrows = inReadingOrder(doc, doc.elements.filter((e): e is ConnectorElement => e.type === 'connector' && want.has(e.id) && !e.bar && !e.locked && !isLifeline(e)));
+  const picked = doc.elements.filter((e): e is ConnectorElement => e.type === 'connector' && want.has(e.id) && !e.bar && !e.locked && !isLifeline(e));
+  const arrows = inGivenOrder ? ids.map((id) => picked.find((c) => c.id === id)).filter((c): c is ConnectorElement => !!c) : inReadingOrder(doc, picked);
   if (!arrows.length) return { doc, steps: 0 };
   return { doc: writeKeys(doc, new Map(arrows.map((c, i) => [c.id, [i + 1]])), { travel: true }), steps: arrows.length };
+}
+
+/**
+ * Mermaid import: arrows whose labels start with step numbers ("1. ask", "4a. up") play in that order, and the numbers
+ * come out of their text (the play order holds them now). Only what the import added (elements of `after` that aren't
+ * in `before`) is read, so the page's own play order stays as it is. With fewer than two numbered arrows nothing
+ * changes: one number isn't an order.
+ */
+export function orderFromPrefixes(before: FlowDocument, after: FlowDocument): FlowDocument {
+  const had = new Set(before.elements.map((e) => e.id));
+  const doc = after;
+  const want = new Set(doc.elements.filter((e) => !had.has(e.id)).map((e) => e.id));
+  const sub: FlowDocument = { ...doc, elements: doc.elements.filter((e) => want.has(e.id)) };
+  const numbered = new Set(numberedSteps(sub).flat());
+  if (numbered.size < 2) return doc;
+  const keys = keysOfGroups(sub, labelSteps(sub));
+  const elements = doc.elements.map((e) => (e.type === 'connector' && numbered.has(e.id) ? { ...e, text: stripNumber(e.text) } : e));
+  return writeKeys({ ...doc, elements }, keys, { travel: true });
 }
 
 /** The playlist on this page: each step's arrows, in step order (arrows with the same step play together). */
@@ -436,151 +456,6 @@ export function clearPlayOrder(doc: FlowDocument, ids: string[]): FlowDocument {
   };
 }
 
-// ---- keeping step numbers tidy ------------------------------------------------------------------------------------
-
-/** Arrows whose labels can carry step numbers (not lifelines, activation bars or locked arrows). */
-function steppable(e: DiagramElement): e is ConnectorElement {
-  return e.type === 'connector' && !e.bar && !e.locked && !isLifeline(e);
-}
-
-/** The label with its leading step number (and letter) replaced; dotted levels and the rest are kept. */
-function withTop(text: string, top: string): string {
-  return text.replace(/^(\s*)\d{1,3}[a-z]?/i, (_m, sp: string) => `${sp}${top}`);
-}
-
-/**
- * The label order for keeping an existing order up to date: numbered arrows by number, and arrows without a number
- * only if they are already in the order (they keep following the arrow before them). Anything else (an arrow just
- * drawn, or labelled without a clear number) isn't placed, so it plays after the order. `drop` leaves arrows out
- * of the followers (one whose number was just removed goes to the end).
- */
-export function labelStepsKeeping(doc: FlowDocument, drop: string[] = []): string[][] {
-  const placed = new Set(doc.elements.filter((e) => playing(e) && !drop.includes(e.id)).map((e) => e.id));
-  return withFollowers(doc, numberedSteps(doc), placed);
-}
-
-/**
- * Do the play windows on this page match the order the labels give (`labelStepsKeeping`)? Order inside a step
- * doesn't matter; arrows not in the order (one just drawn, not labelled yet) don't count against it.
- */
-export function orderFollowsLabels(doc: FlowDocument): boolean {
-  const played = readPlaySteps(doc);
-  if (!played.length) return false;
-  const want = labelStepsKeeping(doc);
-  const key = (s: string[][]) => s.map((g) => [...g].sort().join(',')).join('|');
-  return key(played) === key(want);
-}
-
-/**
- * Typing a plain step number that another arrow already has ("7b" → "8" while another arrow is "8") makes room for it,
- * like a numbered list: every other arrow numbered 8 or more moves up by one (8 → 9, 8a.1 → 9a.1, 9 → 10…). Nothing
- * moves when the number didn't change ("7a" → "7"), when it has a letter ("8a" joins step 8), or when no other arrow
- * has it. Returns the arrows renumbered.
- */
-export function makeRoomForStep(doc: FlowDocument, id: string, oldText: string, newText: string): { doc: FlowDocument; shifted: number } {
-  const now = labelStep(newText), was = labelStep(oldText);
-  if (!now || now.sub || now.depth || (was && was.n === now.n)) return { doc, shifted: 0 };
-  const N = now.n;
-  const others = doc.elements.filter((e): e is ConnectorElement => steppable(e) && e.id !== id);
-  if (!others.some((e) => labelStep(e.text)?.n === N)) return { doc, shifted: 0 };
-  let shifted = 0;
-  const elements = doc.elements.map((e) => {
-    if (e.id === id || !steppable(e)) return e;
-    const s = labelStep(e.text);
-    if (!s || s.n < N || s.n >= 999) return e;
-    shifted++;
-    return { ...e, text: withTop(e.text, `${s.n + 1}${s.sub}`) };
-  });
-  return { doc: { ...doc, elements }, shifted };
-}
-
-/**
- * Renumber the arrows' labels to match the play order (or, with none set, the label order): numbered arrows in each
- * step get 1, 2, 3… in turn, with letters when a step has several (4a, 4b); dotted sub-steps keep their levels under
- * their parent's new number (8a.1 → 7a.1). Arrows without a number keep their labels and add no number. Locked arrows
- * aren't changed. Returns how many labels changed.
- */
-export function renumberSteps(doc: FlowDocument): { doc: FlowDocument; changed: number } {
-  const steps = readPlaySteps(doc).length ? readPlaySteps(doc) : labelSteps(doc);
-  const byId = new Map(doc.elements.map((e) => [e.id, e]));
-  const newText = new Map<string, string>();
-  const keyOf = new Map<string, number[]>(); // the playlist numbers to match the new labels
-  const tops = new Map<string, string>(); // old "8a" -> new "7a"
-  const firstOf = new Map<number, number>(); // old 8 -> new 7
-  let k = 0;
-  const deeper: { c: ConnectorElement; s: NonNullable<ReturnType<typeof labelStep>> }[] = [];
-  for (const g of steps) {
-    const top = g.map((id) => byId.get(id)).filter((e): e is ConnectorElement => !!e && steppable(e))
-      .map((c) => ({ c, s: labelStep(c.text) })).filter((x): x is { c: ConnectorElement; s: NonNullable<ReturnType<typeof labelStep>> } => !!x.s);
-    const level0 = top.filter((x) => x.s.depth === 0);
-    deeper.push(...top.filter((x) => x.s.depth > 0));
-    if (!level0.length) continue;
-    k++;
-    level0.forEach((x, i) => {
-      const t = `${k}${level0.length > 1 && i < 26 ? String.fromCharCode(97 + i) : ''}`;
-      if (!tops.has(`${x.s.n}${x.s.sub}`)) tops.set(`${x.s.n}${x.s.sub}`, t);
-      if (!firstOf.has(x.s.n)) firstOf.set(x.s.n, k);
-      newText.set(x.c.id, withTop(x.c.text, t));
-      keyOf.set(x.c.id, [k]);
-    });
-  }
-  for (const { c, s } of deeper) {
-    const t = tops.get(`${s.n}${s.sub}`) ?? (firstOf.has(s.n) ? `${firstOf.get(s.n)}${s.sub}` : null);
-    if (t) {
-      newText.set(c.id, withTop(c.text, t));
-      keyOf.set(c.id, [Number.parseInt(t, 10), ...s.path.split('.').filter(Boolean).map((p) => Number.parseInt(p, 10))]);
-    }
-  }
-  let changed = 0;
-  const elements = doc.elements.map((e) => {
-    const t = newText.get(e.id);
-    if (t === undefined || t === e.text || e.type !== 'connector') return e;
-    changed++;
-    return { ...e, text: t };
-  });
-  return { doc: writeKeys({ ...doc, elements }, keyOf), changed };
-}
-
-/**
- * Step numbers in `gone` that no arrow has any more close up, like a numbered list: every arrow numbered above a gap
- * moves down by one per gap below it (with 3 gone: 4 → 3, 4a.1 → 3a.1, 5 → 4…). A number some arrow still has (3a
- * left after 3b was deleted) isn't a gap. `except` (the arrow being edited) keeps the number typed for it.
- */
-export function closeStepGaps(doc: FlowDocument, gone: number[], except?: string): { doc: FlowDocument; shifted: number } {
-  const present = new Set(doc.elements.filter(steppable).map((e) => labelStep(e.text)?.n).filter((n): n is number => n !== undefined));
-  const gaps = [...new Set(gone)].filter((g) => !present.has(g)).sort((a, b) => a - b);
-  if (!gaps.length) return { doc, shifted: 0 };
-  let shifted = 0;
-  const elements = doc.elements.map((e) => {
-    if (e.id === except || !steppable(e)) return e;
-    const s = labelStep(e.text);
-    const by = s ? gaps.filter((g) => g < s.n).length : 0;
-    if (!s || !by) return e;
-    shifted++;
-    return { ...e, text: withTop(e.text, `${s.n - by}${s.sub}`) };
-  });
-  return { doc: { ...doc, elements }, shifted };
-}
-
-/** The step numbers of arrows in `before` that aren't in `after` (deleted). */
-export function deletedStepNumbers(before: FlowDocument, after: FlowDocument): number[] {
-  const still = new Set(after.elements.map((e) => e.id));
-  return before.elements.filter((e) => steppable(e) && !still.has(e.id)).map((e) => labelStep((e as ConnectorElement).text)?.n).filter((n): n is number => n !== undefined);
-}
-
-/**
- * An arrow's label changed from `oldText` to `newText`: its old number closes up if no other arrow has it (removing
- * "3." makes 4 the new 3), then the new number makes room if it's taken (`makeRoomForStep`). Together that reads like
- * moving an item in a numbered list. Returns how many other arrows were renumbered.
- */
-export function renumberForEdit(doc: FlowDocument, id: string, oldText: string, newText: string): { doc: FlowDocument; shifted: number } {
-  const was = labelStep(oldText), now = labelStep(newText);
-  let d = doc, shifted = 0;
-  if (was && was.depth === 0 && now?.n !== was.n) ({ doc: d, shifted } = closeStepGaps(d, [was.n], id));
-  const r = makeRoomForStep(d, id, oldText, newText);
-  return { doc: r.doc, shifted: shifted + r.shifted };
-}
-
 /**
  * Arrows playing one after another set the loop length: long enough for every step at the shared arrow speed (more or
  * longer arrows, a longer loop). Nothing changes when no arrow is in an order.
@@ -599,29 +474,12 @@ const hasPlaylist = (els: DiagramElement[]): boolean => els.some((e) => playing(
 const numbersOf = (els: DiagramElement[]): Map<string, string> => new Map(els.flatMap((e) => (e.type === 'connector' ? [[e.id, JSON.stringify(e.seq ?? null)] as [string, string]] : [])));
 
 /**
- * The labels that showed an arrow's old step number show its new one (digits only; a letter and the rest are kept). A
- * label that never matched the playlist is left alone. Only while labels can carry numbers (until labels are text only).
- */
-export function followLabels(before: DiagramElement[], after: DiagramElement[]): DiagramElement[] {
-  const was = new Map<string, number>();
-  for (const e of before) if (e.type === 'connector' && e.seq?.f) was.set(e.id, e.seq.f[0]);
-  return after.map((e) => {
-    if (e.type !== 'connector' || !e.seq?.f || e.locked) return e;
-    const old = was.get(e.id), now = e.seq.f[0];
-    if (old === undefined || old === now) return e;
-    const top = labelStep(e.text);
-    if (!top || top.n !== old) return e;
-    return { ...e, text: e.text.replace(/^(\s*)\d{1,3}/, `$1${now}`) };
-  });
-}
-
-/**
  * Keep the playlist in step with an edit (the document store runs this after every edit; the rules are in
  * docs/design/play-order.md):
  *  - an arrow whose animation is turned off leaves the playlist (its numbers are kept); one turned back on rejoins it;
  *  - a new animated arrow joins the playlist after the arrow leading into it, when the page already has a playlist
  *    (on a page without one, arrows animate together as they always did);
- *  - when the playlist changed, the loop is fitted to it, and labels that showed an arrow's old step show the new one.
+ *  - when the playlist changed, the loop is fitted to it. (Labels are text: they never change the order.)
  */
 export function finishPlaylist(before: FlowDocument, after: FlowDocument): FlowDocument {
   if (before.activePage !== after.activePage) return after;
@@ -653,8 +511,7 @@ export function finishPlaylist(before: FlowDocument, after: FlowDocument): FlowD
     return x !== y && (x !== 'null' || y !== 'null');
   });
   if (!changed) return els === after.elements ? after : { ...after, elements: els };
-  const fitted = fitLoopToPlay({ ...after, elements: els });
-  return { ...fitted, elements: followLabels(before.elements, fitted.elements) };
+  return fitLoopToPlay({ ...after, elements: els });
 }
 
 /** Put arrows in the play order, or take them out (their numbers are kept). One that wouldn't animate becomes a travelling highlight. */

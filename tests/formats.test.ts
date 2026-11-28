@@ -200,7 +200,7 @@ describe('Mermaid export', () => {
       D[(Database)]
     end
   end
-  A --> D`,
+  A -->|"2.1."| D`,  // the unlabelled arrow's place in the order is written in its label, so the order survives the round trip
     ];
     for (const src of samples) {
       useDoc.getState().replace(() => newDocument());

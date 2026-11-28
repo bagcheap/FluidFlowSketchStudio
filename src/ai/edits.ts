@@ -134,7 +134,7 @@ Operations:
 - add_container: a container titled "title" around the given members.
 - move_into: move items into a container, or out of any (container null).
 
-Keep labels short (a few words). To show the order things happen in, start arrow labels with step numbers like "1. ", "2. " when the request asks for steps. Never invent ids that are not on the page or added by you. If the request can't be done, reply with no operations and say why in the summary.`;
+Keep labels short (a few words). Labels are text: the order things happen in is set separately, not by numbers in the label. Never invent ids that are not on the page or added by you. If the request can't be done, reply with no operations and say why in the summary.`;
 
 // ---- checking the reply -------------------------------------------------------------------------------------------
 

@@ -136,10 +136,18 @@ export function deleteSelection() {
   // deleting a container deletes what is inside it too (Remove container keeps the contents)
   const ids = new Set(withMembers(doc, [...selected()].filter((id) => !locked.includes(id))));
   if (!ids.size) return;
-  let shifted = 0;
-  D().commit((d) => { const r = afterDelete(d, deleteElements(d, ids)); shifted = r.shifted; return r.doc; });
+  D().commit((d) => afterDelete(d, deleteElements(d, ids)));
   U().select(locked);
-  renumberedToast(shifted);
+}
+
+/**
+ * After arrows were deleted (`before` → `after`): the playlist steps they held close up, as a numbered list does. Labels
+ * are text and don't change. Used inside the delete's own commit.
+ */
+export function afterDelete(before: FlowDocument, after: FlowDocument): FlowDocument {
+  const kept = new Set(after.elements.map((e) => e.id));
+  const gone = before.elements.filter((e) => e.type === 'connector' && !kept.has(e.id)).map((e) => e.id);
+  return gone.length ? { ...after, elements: removeArrows(before.elements, gone) } : after;
 }
 
 // ---- clipboard -----------------------------------------------------------------
@@ -411,11 +419,9 @@ export function importMermaid(text: string, dir?: LayoutDir): boolean {
     shape: (k) => u.toolStyle(styleKey('shape', k)), arrow: u.toolStyle('arrow'), line: u.toolStyle('line'),
     container: u.toolStyle('container'), fit: fitShapeToText,
   }, dir ?? g.dir, screenToWorld(stage.w / 2, stage.h / 2));
-  // arrows numbered in their labels ("1.", "2.", "4a."…) play in that order
-  // two or more numbered arrows: play in label order (unnumbered arrows follow the one before them)
-  const numbered = seq.numberedSteps(r.doc).reduce((t, g) => t + g.length, 0);
-  const withOrder = numbered >= 2 ? fitLoopToPlay(seq.writeKeys(r.doc, seq.keysOfGroups(r.doc, seq.labelSteps(r.doc)), { reset: true, travel: true })) : r.doc;
-  D().commit(() => withOrder);
+  // arrows whose labels start with step numbers ("1.", "2.", "4a."…) play in that order; the numbers move into the play order
+  const before = D().doc;
+  D().commit(() => seq.orderFromPrefixes(before, r.doc));
   u.setTool('select');
   u.select(r.ids);
   // a diagram bigger than the view: zoom out (never in) so all of it shows
@@ -436,7 +442,7 @@ function importSequence(text: string): boolean {
     container: u.toolStyle('container'), bar: u.toolStyle('seq:bar'), fit: fitShapeToText,
   }, screenToWorld(stage.w / 2, stage.h / 2));
   // its messages play one after another, in order
-  const ordered = seq.setPlayOrder(r.doc, r.messageIds);
+  const ordered = seq.setPlayOrder(r.doc, r.messageIds, true); // a sequence's messages play in the order the text gives them
   D().commit(() => fitLoopToPlay(ordered.doc));
   u.setTool('select');
   u.select(r.ids);
@@ -493,94 +499,6 @@ export function playOrderClick(id: string, together: boolean) {
   const r = seq.togglePlay(doc, id, together);
   if (r.error) { U().toast(r.error, 'error'); return; }
   D().commit(() => fitLoopToPlay(r.doc));
-}
-
-/**
- * Animation ▸ Play in label order: arrows whose labels start with a step number (1, 2, 4a, 4b…) play in that order;
- * the same number with different letters plays together. One undo step.
- */
-export function playInLabelOrder() {
-  const doc = D().doc;
-  const numbered = seq.numberedSteps(doc);
-  const steps = seq.labelSteps(doc);
-  if (!numbered.length) { U().toast('No arrow labels start with a step number, like "1.", "2." or "4a."', 'error'); return; }
-  D().commit((d) => fitLoopToPlay(seq.writeKeys(d, seq.keysOfGroups(d, seq.labelSteps(d)), { reset: true, travel: true })));
-  const n = numbered.reduce((t, g) => t + g.length, 0), f = steps.reduce((t, g) => t + g.length, 0) - n;
-  U().toast(`${n} numbered arrow${n === 1 ? '' : 's'}${f ? ` (+${f} following)` : ''} now play in label order (${steps.length} step${steps.length === 1 ? '' : 's'}, loop ${D().doc.animation.duration} s)`);
-}
-
-/**
- * After an arrow's label was edited (`before` → `after`): if its new plain step number is taken, later steps move up
- * (pref `autoRenumberSteps`); and if the page's play order came from the labels, it is worked out again so it still
- * does. Used inside the edit's own commit, so it is one undo step.
- */
-export function afterLabelEdit(before: FlowDocument, after: FlowDocument, id: string, oldText: string, newText: string): { doc: FlowDocument; shifted: number } {
-  let d = after, shifted = 0;
-  if (U().prefs.autoRenumberSteps) ({ doc: d, shifted } = seq.renumberForEdit(d, id, oldText, newText));
-  // an arrow whose label lost its number (or never had a clear one) plays after the order, not in it
-  return { doc: keepLabelOrder(before, d, seq.labelStep(newText) ? [] : [id]), shifted };
-}
-
-/** A play order that came from the labels is worked out again after labels change (current page). */
-function keepLabelOrder(before: FlowDocument, after: FlowDocument, drop: string[] = []): FlowDocument {
-  return seq.orderFollowsLabels(before) ? fitLoopToPlay(seq.writeKeys(after, seq.keysOfGroups(after, seq.labelStepsKeeping(after, drop)), { reset: true, travel: true })) : after;
-}
-
-/**
- * After arrows were deleted (`before` → `after`): the step numbers they took with them close up (pref
- * `autoRenumberSteps`), and a play order made from the labels is worked out again. Used inside the delete's own commit.
- */
-export function afterDelete(before: FlowDocument, after: FlowDocument): { doc: FlowDocument; shifted: number } {
-  let d = after, shifted = 0;
-  // the playlist steps of deleted arrows close up, as a numbered list does (whatever the labels say)
-  const kept = new Set(after.elements.map((e) => e.id));
-  const gone = before.elements.filter((e) => e.type === 'connector' && !kept.has(e.id)).map((e) => e.id);
-  if (gone.length) d = { ...d, elements: removeArrows(before.elements, gone) };
-  if (U().prefs.autoRenumberSteps) ({ doc: d, shifted } = seq.closeStepGaps(d, seq.deletedStepNumbers(before, after)));
-  return { doc: keepLabelOrder(before, d), shifted };
-}
-
-/** Toast after other arrows' step numbers moved. */
-export function renumberedToast(shifted: number) {
-  if (shifted) U().toast(`Renumbered ${shifted} other step label${shifted === 1 ? '' : 's'} to keep the numbers in sequence (Undo to put them back)`);
-}
-
-/**
- * Animation ▸ Renumber steps: the arrows' leading step numbers are rewritten to match the play order (1, 2, 3…, letters
- * for arrows sharing a step), closing gaps; with no order set, the label order is tidied and then played. One undo step.
- */
-export function renumberStepLabels() {
-  const doc = D().doc;
-  if (!seq.numberedSteps(doc).length) { U().toast('No arrow labels start with a step number, like "1.", "2." or "4a."', 'error'); return; }
-  const hadOrder = seq.readPlaySteps(doc).length > 0;
-  let changed = 0;
-  D().commit((d) => {
-    // with no order yet, the label order becomes the playlist first, then the labels are tidied to match it
-    const base = hadOrder ? d : fitLoopToPlay(seq.writeKeys(d, seq.keysOfGroups(d, seq.labelSteps(d)), { reset: true, travel: true }));
-    const r = seq.renumberSteps(base);
-    changed = r.changed;
-    return hadOrder ? r.doc : fitLoopToPlay(r.doc);
-  });
-  U().toast(changed ? `Renumbered ${changed} arrow label${changed === 1 ? '' : 's'} to match the play order` : 'Step numbers already match the play order', 'success');
-}
-
-/**
- * Animation ▸ Play in label order on every page: each page whose arrows have step numbers gets its play order from
- * them again. The loop length is fitted to the current page. One undo step.
- */
-export function playInLabelOrderAllPages() {
-  const doc = D().doc;
-  let pages = 0;
-  const redo = (els: FlowDocument['elements']): FlowDocument['elements'] => {
-    const pd = { ...doc, elements: els };
-    if (!seq.numberedSteps(pd).length) return els;
-    pages++;
-    return seq.writeKeys(pd, seq.keysOfGroups(pd, seq.labelSteps(pd)), { reset: true, travel: true }).elements;
-  };
-  const next: FlowDocument = { ...doc, elements: redo(doc.elements), pages: doc.pages.map((pg) => (pg.id === doc.activePage ? pg : { ...pg, elements: redo(pg.elements) })) };
-  if (!pages) { U().toast('No arrow labels on any page start with a step number, like "1.", "2." or "4a."', 'error'); return; }
-  D().commit(() => (seq.readPlaySteps(next).length ? fitLoopToPlay(next) : next));
-  U().toast(`Play order updated from labels on ${pages} page${pages === 1 ? '' : 's'}`, 'success');
 }
 
 /** Animation ▸ Check animation: the page's playlist and arrow animation, with fixes. */
@@ -1245,8 +1163,7 @@ export function replaceCurrent() {
   const m = ms[Math.min(Math.max(0, f.index), ms.length - 1)];
   const next = replaceOne(D().doc, m, f.query, f.replace, f.matchCase);
   if (!next) { U().toast('That item is locked, so its text was not changed.', 'info'); findNext(1); return; }
-  const before = D().doc;
-  D().commit(() => keepLabelOrder(before, next));
+  D().commit(() => next);
   if (currentMatches().length) goToMatch(Math.max(0, f.index)); // the next match now has this index
 }
 
@@ -1255,7 +1172,7 @@ export function replaceAllMatches() {
   const f = U().find;
   if (!f || !f.query) return;
   const r = replaceAll(D().doc, f.query, f.replace, f);
-  if (r.count) { const before = D().doc; D().commit(() => keepLabelOrder(before, r.doc)); }
+  if (r.count) D().commit(() => r.doc);
   const lockedNote = r.locked ? ` (${r.locked} in locked items left as they were)` : '';
   U().toast(r.count ? `Replaced ${r.count} match${r.count === 1 ? '' : 'es'}${lockedNote}` : `Nothing replaced${lockedNote}`, r.count ? 'success' : 'info');
   U().setFind({ index: -1 });

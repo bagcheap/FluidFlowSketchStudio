@@ -173,7 +173,6 @@ export function PrefsDialog() {
       <Toggle label="Continuous drawing (tool stays active after drawing)" checked={p.continuousDrawing} onChange={(v) => up({ continuousDrawing: v })} />
       <Toggle label="Colours I set on selected objects also become that tool’s default" checked={p.selectionUpdatesDefaults} onChange={(v) => up({ selectionUpdatesDefaults: v })} />
       <Toggle label="Match size ▸ Width / Height keeps each shape’s proportions" checked={p.matchSizeKeepsProportions} onChange={(v) => up({ matchSizeKeepsProportions: v })} />
-      <Toggle label="Keep arrow step numbers in sequence" checked={p.autoRenumberSteps} onChange={(v) => up({ autoRenumberSteps: v })} hint="Like a numbered list: typing a number that’s taken (7b → 8) moves 8, 9… up; deleting arrow 3 or removing its number moves 4, 5… down" />
       <Toggle label="Use shared style defaults for all shape tools" checked={p.sharedStyles} onChange={(v) => up({ sharedStyles: v, sharedStyle: v ? useUI.getState().toolStyle('shape:roundRect') : null })} />
       <Toggle label="Pause an object’s motion while dragging/resizing it" checked={p.suspendWhileDragging} onChange={(v) => up({ suspendWhileDragging: v })} />
       <Toggle label="Autoplay animation on open (ignored if your system asks for reduced motion)" checked={p.autoplay} onChange={(v) => up({ autoplay: v })} />

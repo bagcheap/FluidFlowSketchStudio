@@ -2,6 +2,7 @@
 // arrows between them become links (label, dashed, thick, no head, both heads), containers become subgraphs. Things
 // Mermaid can't express (positions, colours, animation, pen strokes, free arrows) are left out; the layout direction
 // is taken from which way most arrows point. FlowSketch's own Mermaid import reads the result back.
+import { keyText } from '../model/playlist';
 import type { BoxElement, ConnectorElement, ContainerElement, FlowDocument, ShapeKind } from '../model/types';
 
 /** Mermaid's node syntax for each FlowSketch shape (others become plain boxes). */
@@ -69,7 +70,10 @@ export function toMermaid(doc: FlowDocument): string {
     const link = startHead && endHead ? (dashed ? '<-.->' : thick ? '<==>' : '<-->')
       : !startHead && !endHead ? (dashed ? '-.-' : thick ? '===' : '---')
       : dashed ? '-.->' : thick ? '==>' : '-->';
-    const label = l.text.trim() ? `|${mermaidLabel(l.text)}|` : '';
+    // an arrow in the play order carries its step in the text, so importing the Mermaid keeps the order
+    const step = l.seq?.on && l.seq.f ? keyText(l.seq.f) : null;
+    const text = step && !new RegExp(`^\\s*${step.replace(/\./g, '\\.')}(?=$|[\\s.):\\-])`).test(l.text) ? `${step}. ${l.text}`.trim() : l.text;
+    const label = text.trim() ? `|${mermaidLabel(text)}|` : '';
     lines.push(`  ${a} ${link}${label} ${b}`);
   }
   return lines.join('\n') + '\n';

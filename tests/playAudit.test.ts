@@ -59,38 +59,12 @@ describe('animation check', () => {
     expect(rules(hidden)).not.toContain('not-animated');
   });
 
-  it('a label whose number disagrees with the playlist is flagged; the playlist wins and the fix takes the number out', () => {
-    const { doc, a } = chain(2);
-    const labelled = { ...doc, elements: doc.elements.map((e) => (e.id === a[0].id ? { ...e, text: '5. Ask' } : e)) } as FlowDocument;
-    const d = play(labelled, [[a[0], [1]], [a[1], [2]]]);
-    const issue = checkAnimation(d).find((i) => i.rule === 'label-mismatch')!;
-    expect(issue.message).toContain('numbered 5');
-    const fixed = fixAnimation(d, 'label-mismatch', issue.ids);
-    expect((fixed.elements.find((e) => e.id === a[0].id) as ConnectorElement).text).toBe('Ask');
-  });
-
-  it('a label with the same top-level number as its sub-step is not a mismatch (8a.2 plays with 8a.1)', () => {
-    const { doc, a } = chain(2);
-    const labelled = { ...doc, elements: doc.elements.map((e) => (e.id === a[0].id ? { ...e, text: '8a.2. Two' } : e)) } as FlowDocument;
-    expect(rules(play(labelled, [[a[0], [8, 1]], [a[1], [9]]]))).not.toContain('label-mismatch');
-  });
-
-  it('an empty step is reported and closed up', () => {
+  it('an empty step is reported and closed up; the labels keep their words', () => {
     const { doc, a } = chain(3);
     const d = play(doc, [[a[0], [1]], [a[1], [2]], [a[2], [4]]]);
     const issue = checkAnimation(d).find((i) => i.rule === 'step-gap')!;
     expect(issue.message).toBe('There is no step 3');
     expect(readPlaySteps(fixAnimation(d, 'step-gap', issue.ids))).toEqual([[a[0].id], [a[1].id], [a[2].id]]);
-  });
-
-  it('closing a gap or moving an arrow also renumbers the labels that showed its old step, so no mismatch is left', () => {
-    const { doc, a } = chain(3);
-    const labelled = { ...doc, elements: doc.elements.map((e) => (e.id === a[2].id ? { ...e, text: '4b. query' } : e)) } as FlowDocument;
-    const d = play(labelled, [[a[0], [1]], [a[1], [2]], [a[2], [4]]]);
-    const gap = fixAnimation(d, 'step-gap', checkAnimation(d).find((i) => i.rule === 'step-gap')!.ids);
-    expect((gap.elements.find((e) => e.id === a[2].id) as ConnectorElement).text).toBe('3b. query'); // was 4b: the label follows the playlist down to 3
-    expect(rules(gap)).toEqual([]);
-    expect(readPlaySteps(gap)).toEqual([[a[0].id], [a[1].id], [a[2].id]]);
   });
 
   it('a loop shorter than its playlist is fitted; one too long for a loop has no fix', () => {

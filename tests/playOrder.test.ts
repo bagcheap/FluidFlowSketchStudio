@@ -5,7 +5,7 @@ import { connectorPath } from '../src/engine/connectors';
 import { resolveConnectorAnim } from '../src/engine/animation';
 import { defaultToolStyle, makeConnector, makeShape, newDocument } from '../src/model/defaults';
 import { parseDocument, serializeDocument } from '../src/model/schema';
-import { afterDelete, clearAllPlayOrder, importMermaid, playInLabelOrder, playOrderClick } from '../src/store/commands';
+import { afterDelete, clearAllPlayOrder, importMermaid, playOrderClick } from '../src/store/commands';
 import { useDoc } from '../src/store/docStore';
 import { keysOfGroups, labelStep, labelSteps, playStepLabels, readPlaySteps, togglePlay, writeKeys } from '../src/store/sequence';
 import type { ConnectorElement, FlowDocument } from '../src/model/types';
@@ -46,8 +46,8 @@ describe('set play order', () => {
     const d = applyPlaySteps(doc, [[ids[0]], [ids[1]], [ids[2]], [ids[3]]]);
     const after = { ...d, elements: d.elements.filter((e) => e.id !== ids[1]) };
     const r = afterDelete(d, after);
-    expect(readPlaySteps(r.doc)).toEqual([[ids[0]], [ids[2]], [ids[3]]]);
-    expect(playStepLabels(r.doc).get(ids[3])).toBe('3'); // no gap at 2
+    expect(readPlaySteps(r)).toEqual([[ids[0]], [ids[2]], [ids[3]]]);
+    expect(playStepLabels(r).get(ids[3])).toBe('3'); // no gap at 2
   });
 
   it('the order is stored in the arrows and read back exactly (also from a saved file)', () => {
@@ -174,34 +174,33 @@ describe('set play order', () => {
     expect(playStepLabels(d)).toEqual(new Map([[ids[0], '4a'], [ids[1], '4b'], [ids[2], '4c'], [ids[3], '5']]));
   });
 
-  it('Play in label order, and imported flowcharts with numbered labels, play 1, 2, 3, 4a+4b, 5', () => {
+  it('imported flowcharts with numbered labels play 1, 2, 3, 4a+4b, 5 (the numbers become the order, and leave the text)', () => {
     useDoc.getState().replace((d) => ({ ...d, elements: [] }));
     importMermaid('graph LR\n  A -->|1. one| B\n  B -->|2. two| C\n  C -->|3. three| D\n  D -->|4a. left| E\n  D -->|4b. right| F\n  E -->|5. five| G\n  G --> H');
     const doc = useDoc.getState().doc;
     const byText = (t: string) => doc.elements.find((e) => e.type === 'connector' && e.text === t)!.id;
     const plain = doc.elements.find((e) => e.type === 'connector' && !e.text) as ConnectorElement;
     // the unnumbered G --> H follows step 5 (which leads into G)
-    const want = [[byText('1. one')], [byText('2. two')], [byText('3. three')], [byText('4a. left'), byText('4b. right')], [byText('5. five')], [plain.id]];
+    const want = [[byText('one')], [byText('two')], [byText('three')], [byText('left'), byText('right')], [byText('five')], [plain.id]];
     expect(readPlaySteps(doc)).toEqual(want); // ordered on import
     clearAllPlayOrder();
     expect(readPlaySteps(useDoc.getState().doc)).toEqual([]);
-    playInLabelOrder();
-    expect(readPlaySteps(useDoc.getState().doc)).toEqual(want);
+    // a flowchart with fewer than two numbered arrows isn't ordered on import
     useDoc.getState().replace((d) => ({ ...d, elements: [] }));
     importMermaid('graph LR\n  A -->|1. only| B\n  B --> C');
-    expect(readPlaySteps(useDoc.getState().doc)).toEqual([]); // fewer than two numbered arrows: no order
+    expect(readPlaySteps(useDoc.getState().doc)).toEqual([]);
   });
 
   it('unnumbered arrows fanning out after a numbered one play together right after it; one with nothing leading in joins last (rule 1)', () => {
     useDoc.getState().replace((d) => ({ ...d, elements: [] }));
-    importMermaid('flowchart LR\n  U <-->|1. Ask| A\n  A <-->|2a. Query| G\n  A <-->|2b. Query| S\n  G -->|Enforces ACLs| P & Q & R\n  P --> Z\n  X -->|Unrelated| Y\n  A -->|3. Answer| U');
+    importMermaid('flowchart LR\n  U <-->|1. Ask| A\n  A <-->|2a. Query| G\n  A <-->|2b. Lookup| S\n  G -->|Enforces ACLs| P & Q & R\n  P --> Z\n  X -->|Unrelated| Y\n  A -->|3. Answer| U');
     const doc = useDoc.getState().doc;
     const conns = doc.elements.filter((e): e is ConnectorElement => e.type === 'connector');
     const by = (t: string) => conns.filter((c) => c.text === t).map((c) => c.id);
     const name = (id: string) => (doc.elements.find((e) => e.id === id) as { text: string }).text;
     const pz = conns.find((c) => !c.text)!.id; // P --> Z follows the fan-out in turn
     const lone = by('Unrelated')[0];
-    expect(readPlaySteps(doc)).toEqual([by('1. Ask'), [...by('2a. Query'), ...by('2b. Query')], by('Enforces ACLs'), [pz], by('3. Answer'), [lone]]);
+    expect(readPlaySteps(doc)).toEqual([by('Ask'), [...by('Query'), ...by('Lookup')], by('Enforces ACLs'), [pz], by('Answer'), [lone]]);
     expect(name(lone)).toBe('Unrelated');
     expect(seqOf(doc, lone)).toMatchObject({ on: true });
     const hl = (id: string, t: number) => {
@@ -212,11 +211,11 @@ describe('set play order', () => {
     const L = doc.animation.duration;
     expect(Array.from({ length: 40 }, (_, k) => hl(lone, (k / 40) * L)).some(Boolean)).toBe(true); // it animates on its own
     const { win } = playSchedule(doc);
-    expect(win.get(lone)![0]).toBeGreaterThan(win.get(by('3. Answer')[0])![0]); // it plays last
+    expect(win.get(lone)![0]).toBeGreaterThan(win.get(by('Answer')[0])![0]); // it plays last
     const fan = by('Enforces ACLs');
     expect(new Set(fan.map((id) => win.get(id)![0])).size).toBe(1);
-    expect(win.get(fan[0])![0]).toBeGreaterThan(win.get(by('2a. Query')[0])![0]);
-    expect(win.get(fan[0])![0]).toBeLessThan(win.get(by('3. Answer')[0])![0]);
+    expect(win.get(fan[0])![0]).toBeGreaterThan(win.get(by('Query')[0])![0]);
+    expect(win.get(fan[0])![0]).toBeLessThan(win.get(by('Answer')[0])![0]);
   });
 
   it('dotted sub-steps (8a.1, 8a.2…) play together after step 8 and before 9', () => {
@@ -224,6 +223,6 @@ describe('set play order', () => {
     importMermaid('flowchart LR\n  A -->|7. seven| B\n  B <-->|8a. Graph| G\n  G <-->|8a.2. OneDrive| OD\n  G <-->|8a.1. SPO| SPO\n  B <-->|8b. SNOW| S\n  G <-->|8a.10. Tenth| X\n  B -->|9. nine| A');
     const doc = useDoc.getState().doc;
     const txt = (id: string) => (doc.elements.find((e) => e.id === id) as { text: string }).text;
-    expect(readPlaySteps(doc).map((g) => g.map(txt).sort())).toEqual([['7. seven'], ['8a. Graph', '8b. SNOW'], ['8a.1. SPO', '8a.10. Tenth', '8a.2. OneDrive'], ['9. nine']]);
+    expect(readPlaySteps(doc).map((g) => g.map(txt).sort())).toEqual([['seven'], ['Graph', 'SNOW'], ['OneDrive', 'SPO', 'Tenth'], ['nine']]);
   });
 });

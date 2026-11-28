@@ -64,10 +64,11 @@ describe('diagram tool kit', () => {
   it('step numbers, play order, layout and theme tools', async () => {
     const { doc, ab, bc } = sample();
     const s = startSession(doc, ctx);
-    expect(json(await runTool(s, 'play_in_label_order', {})).steps).toBe(2);
+    // the order is set on the arrows, not read from their labels
+    expect(json(await runTool(s, 'set_sequence', { arrow: 'a1', step: '1' })).step).toBe('1');
+    expect(json(await runTool(s, 'set_sequence', { arrow: 'a2', step: '2' })).step).toBe('2');
     expect(readPlaySteps(s.doc)).toEqual([[ab.id], [bc.id]]);
-    expect(json(await runTool(s, 'renumber_steps', {})).relabelled).toBe(1);
-    expect((s.doc.elements.find((e) => e.id === bc.id) as ConnectorElement).text).toBe('2. query');
+    expect((s.doc.elements.find((e) => e.id === bc.id) as ConnectorElement).text).toBe('3. query'); // labels are text: unchanged
     const lint = json(await runTool(s, 'lint', {}));
     expect(lint.issues).toEqual([]);
     expect((await runTool(s, 'auto_layout', { direction: 'top-to-bottom' })).ok).toBe(true);
@@ -111,7 +112,7 @@ describe('diagram tool kit: the animation check', () => {
     expect(check.problems[0]).toMatchObject({ problem: 'There is no step 2', fixable: true, fix: 'Close the gaps' });
     expect((await runTool(s, 'fix_animation', { rule: 'step-gap' })).ok).toBe(true);
     expect(readPlaySteps(s.doc)).toEqual([[ab.id], [bc.id]]);
-    expect((s.doc.elements.find((e) => e.id === bc.id) as ConnectorElement).text).toBe('2. query'); // the label followed the playlist
+    expect((s.doc.elements.find((e) => e.id === bc.id) as ConnectorElement).text).toBe('3. query'); // labels are text: the fix leaves them as they are
     expect(json(await runTool(s, 'check_animation', {})).count).toBe(0);
     // a rule the check doesn't list is an error, not a change
     expect((await runTool(s, 'fix_animation', { rule: 'loop-short' })).ok).toBe(false);

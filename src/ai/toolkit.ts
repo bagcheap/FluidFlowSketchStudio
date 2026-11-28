@@ -14,7 +14,7 @@ import type { LayoutDir } from '../layout/layered';
 import { routeArrowsAround } from '../layout/routeArrows';
 import { isLifeline } from '../editor/hitTest';
 import { lintPage } from '../lint/lint';
-import { fitLoopToPlay, keysOfGroups, labelSteps, numberedSteps, playStepLabels, readPlaySteps, renumberSteps, writeKeys } from '../store/sequence';
+import { playStepLabels, readPlaySteps } from '../store/sequence';
 import { parseKey, setActive, setLeg } from '../model/playlist';
 import { finishPlaylist } from '../store/sequence';
 import { checkAnimation, fixAllAnimation, fixAnimation } from '../lint/playAudit';
@@ -144,7 +144,7 @@ function itemDetail(s: ToolSession, id: string): Record<string, unknown> | null 
 }
 
 const KINDS = ['any', 'shape', 'arrow', 'container', 'text', 'icon', 'image', 'drawing'] as const;
-const ANIM_RULES = ['not-animated', 'before-lead', 'outside-playlist', 'label-mismatch', 'step-gap', 'loop-short', 'loop-long'] as const;
+const ANIM_RULES = ['not-animated', 'before-lead', 'outside-playlist', 'step-gap', 'loop-short', 'loop-long'] as const;
 /** Sequence-diagram plumbing (lifelines, activation bars): not offered to the model. */
 const plumbing = (e: DiagramElement): boolean => e.type === 'connector' && (!!e.bar || isLifeline(e));
 const kindOf = (t: string) => (t === 'connector' ? 'arrow' : t === 'freehand' ? 'drawing' : t);
@@ -207,24 +207,6 @@ export const DIAGRAM_TOOLS: DiagramTool[] = [
   { name: 'move_into', kind: 'change', input_schema: editSchema('move_into'),
     description: 'Move items into a container, or out of any container (container null).',
     run: (s, i) => edit(s, { ...i, op: 'move_into' }) },
-  { name: 'renumber_steps', kind: 'change', input_schema: NONE,
-    description: 'Rewrite the step numbers at the start of arrow labels to match the play order: 1, 2, 3…, with 4a, 4b for arrows playing together; closes gaps.',
-    run: (s) => {
-      if (!numberedSteps(s.doc).length) return fail('No arrow labels start with a step number.');
-      const hadOrder = readPlaySteps(s.doc).length > 0;
-      const base = hadOrder ? s.doc : fitLoopToPlay(writeKeys(s.doc, keysOfGroups(s.doc, labelSteps(s.doc)), { reset: true, travel: true }));
-      const r = renumberSteps(base);
-      commitDraft(s, hadOrder ? r.doc : fitLoopToPlay(r.doc));
-      return ok({ done: true, relabelled: r.changed });
-    } },
-  { name: 'play_in_label_order', kind: 'change', input_schema: NONE,
-    description: 'Make the arrows light up in the order of the step numbers in their labels (arrows with the same number together).',
-    run: (s) => {
-      if (!numberedSteps(s.doc).length) return fail('No arrow labels start with a step number.');
-      const steps = labelSteps(s.doc);
-      commitDraft(s, fitLoopToPlay(writeKeys(s.doc, keysOfGroups(s.doc, steps), { reset: true, travel: true })));
-      return ok({ done: true, steps: steps.length });
-    } },
   { name: 'set_sequence', kind: 'change', input_schema: obj({ arrow: { type: 'string' }, step: { type: 'string' }, in_playlist: { type: 'boolean' } }),
     description: 'An arrow’s place in the playlist (the order it lights up in). step: its step number, "4" or a sub-step like "8.1"; the steps after it move on as needed. in_playlist false takes it out (its number is kept); true puts it back. Give the arrow’s short id. The label text doesn’t set the order.',
     run: (s, i) => {
@@ -320,7 +302,7 @@ export const DIAGRAM_TOOLS: DiagramTool[] = [
       return ok({ done: true });
     } },
   { name: 'label_to_callout', kind: 'change', input_schema: obj({ id: { type: 'string' }, short_label: { type: 'string' } }),
-    description: 'Shorten a long arrow label: the arrow keeps short_label (its step number is kept at the front automatically, so the play order doesn’t change; give it 2–5 essential words) and the whole original label moves to a callout text box placed in free space near the arrow, starting with the same step number. Returns the callout’s id.',
+    description: 'Shorten a long arrow label: the arrow keeps short_label (give it 2–5 essential words) and the whole original label moves to a callout text box placed in free space near the arrow. Returns the callout’s id.',
     run: (s, i) => {
       const id = realOf(s, i.id);
       if (!id) return fail('Unknown arrow id.');

@@ -1,6 +1,6 @@
 # Play order: numbers as metadata (design)
 
-Status: phases 1 and 2 are done on branch `claude/play-order-metadata` (step 2 added the playlist, schema 20, migration and Check animation; phase 2 the Inspector fields, the context menu and hover note, joining on creation, and animation on and off in step with the order). Still to do: phases 3 to 5 below.
+Status: phases 1 to 3 are done on branch `claude/play-order-metadata` (step 2 added the playlist, schema 20, migration and Check animation; phase 2 the Inspector fields, the context menu and hover note, joining on creation, and animation on and off in step with the order). Still to do: phases 4 and 5 below.
 
 ## Why
 
@@ -89,6 +89,19 @@ arrow carries its own playlist numbers, and label text has no effect on the anim
   close the gap, labels follow); the response field appears for round trips (`addResponse`, the first free step after the
   request). The response is stored, not played yet (phase 4).
 - The hover note (`orderNote`) sits beside an arrow under the pointer in Select mode.
+
+## Phase 3 notes
+
+- Labels are text. Nothing that edits a label touches the order: the label-driven renumbering (making room, closing gaps,
+  rebuilding the order from labels, "Renumber step labels", "Play in label order", the keep-numbers preference) is gone.
+  Check animation no longer has the label-mismatch rule, and its fixes don't change labels.
+- Mermaid import: the numbers at the start of the labels become the order, once (`orderFromPrefixes`: only the imported
+  arrows; two or more numbered arrows, otherwise the text stays as it is). Followers become sub-steps as before. Sequence
+  messages take their order from the text (message order).
+- Mermaid export writes each arrow's step into its label, so re-importing keeps the order.
+- The AI's `renumber_steps` and `play_in_label_order` tools are gone; `set_sequence` and `fix_animation` set the order.
+  The callout helper keeps the short label as given.
+- Samples: none of the built-in samples used numbered labels or play windows, so they didn't need regenerating.
 
 ## Known consequence
 

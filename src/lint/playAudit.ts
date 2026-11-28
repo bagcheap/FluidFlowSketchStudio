@@ -3,14 +3,14 @@
 // fixes all use this one module, so they always agree. Reads the playlist numbers (labels only where a number in a
 // label disagrees with the playlist). Static: nothing here is animated.
 import type { ConnectorElement, FlowDocument } from '../model/types';
-import { cmpKey, closeAllGaps, keyText, labelKey, leadingKey, setActive, setLeg, stripNumber } from '../model/playlist';
+import { cmpKey, closeAllGaps, keyText, leadingKey, setActive, setLeg } from '../model/playlist';
 import { resolveConnectorAnim } from '../engine/animation';
 import { playSchedule } from '../engine/render';
 import { isLifeline } from '../editor/hitTest';
-import { fitLoopToPlay, followLabels } from '../store/sequence';
+import { fitLoopToPlay } from '../store/sequence';
 
 export type AnimSeverity = 'warning' | 'info';
-export type AnimRule = 'not-animated' | 'before-lead' | 'outside-playlist' | 'label-mismatch' | 'step-gap' | 'loop-short' | 'loop-long';
+export type AnimRule = 'not-animated' | 'before-lead' | 'outside-playlist' | 'step-gap' | 'loop-short' | 'loop-long';
 
 export interface AnimIssue {
   rule: AnimRule;
@@ -52,9 +52,6 @@ export function checkAnimation(doc: FlowDocument): AnimIssue[] {
     const lead = leadingKey(doc.elements, c.id);
     // information only: a flow that loops back to a shape (a reply, a retry) is normal, so this is for a closer look
     if (lead && cmpKey(c.seq!.f!, lead) <= 0) out.push({ rule: 'before-lead', severity: 'info', ids: [c.id], message: `${nameOf(c)} plays at step ${step}, before the arrow that leads into its start (step ${keyText(lead)}); fine if the flow loops back here`, fix: `Move it to step ${lead[0] + 1}` });
-    const typed = labelKey(c.text);
-    // the top-level number is what a label says: sub-steps that play together share one playlist number
-    if (typed && typed[0] !== c.seq!.f![0]) out.push({ rule: 'label-mismatch', severity: 'warning', ids: [c.id], message: `${nameOf(c)} is numbered ${typed[0]} in its label but plays at step ${step}; the playlist wins`, fix: 'Remove the number from the label' });
   }
 
   const outside = arrows.filter((c) => { const lifeline: boolean = isLifeline(c); return !c.seq && animated(c) && !lifeline; });
@@ -90,7 +87,7 @@ export function fixAnimation(doc: FlowDocument, rule: AnimRule, ids: string[]): 
         const r = setLeg(els, id, 'f', [lead[0] + 1]);
         if (!r.error) els = r.elements;
       }
-      return { ...doc, elements: followLabels(doc.elements, els) };
+      return { ...doc, elements: els };
     }
     case 'outside-playlist': {
       let els = doc.elements;
@@ -100,10 +97,8 @@ export function fixAnimation(doc: FlowDocument, rule: AnimRule, ids: string[]): 
       }
       return { ...doc, elements: els };
     }
-    case 'label-mismatch':
-      return { ...doc, elements: doc.elements.map((e) => (e.type === 'connector' && want.has(e.id) && !e.locked ? { ...e, text: stripNumber(e.text) } : e)) };
     case 'step-gap':
-      return { ...doc, elements: followLabels(doc.elements, closeAllGaps(doc.elements)) };
+      return { ...doc, elements: closeAllGaps(doc.elements) };
     case 'loop-short':
       return fitLoopToPlay(doc);
     case 'loop-long':

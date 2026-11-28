@@ -762,7 +762,7 @@ def main():
             page.get_by_test_id('mermaid-insert').click(); page.wait_for_timeout(150)
             arrows = [e for e in app.els()[n0:] if e['type'] == 'connector']
             starts = {e['text']: e['seq']['f'][0] for e in arrows}
-            assert starts['4a. up'] == starts['4b. down'] and starts['3. three'] < starts['4a. up'] < starts['5. five'], starts
+            assert starts['up'] == starts['down'] and starts['three'] < starts['up'] < starts['five'], starts
             page.get_by_role('menuitem', name='Animation').click()
             page.get_by_role('menuitem', name='Set play order…').click(); page.wait_for_timeout(100)
             badges = page.eval_on_selector_all('svg.stage-overlay text', 'els => els.map((e) => e.textContent)')
@@ -797,7 +797,7 @@ def main():
                 f = app.js('(t) => window.__flowsketch.frame(t)', L * (i + 0.5) / 40)
                 c = f.get('caption')
                 if c and c['alpha'] > 0.9 and (not seen or seen[-1] != c['text']): seen.append(c['text'])
-            assert seen == ['1. Sign in', '2. Ask the agent', '3. Answer'], seen
+            assert seen == ['Sign in', 'Ask the agent', 'Answer'], seen
             # mid step 2, the Portal and Agent glow and the Browser is dimmed
             new = app.els()[n0:]
             shapes = {e['text']: e for e in new if e['type'] == 'shape'}
@@ -805,7 +805,7 @@ def main():
             for i in range(80):
                 t = L * i / 80
                 f = app.js('(t) => window.__flowsketch.frame(t)', t)
-                if f.get('caption') and f['caption']['text'] == '2. Ask the agent' and f['caption']['alpha'] == 1: t2 = t; break
+                if f.get('caption') and f['caption']['text'] == 'Ask the agent' and f['caption']['alpha'] == 1: t2 = t; break
             assert t2 is not None
             items = {it['id']: it for it in f['items']}
             assert items[shapes['Browser']['id']]['opacity'] < 0.9 and items[shapes['Agent']['id']]['opacity'] == 1, (items[shapes['Browser']['id']]['opacity'], items[shapes['Agent']['id']]['opacity'])
@@ -1351,7 +1351,7 @@ def main():
             app.js('(v) => window.__flowsketch.setView(v)', v)
         tthemes()
 
-        @test('Step numbers: typing a taken number moves later steps up and the label-made play order follows; Renumber step labels')
+        @test('Labels are text: typing a number in a label leaves the order alone; deleting an arrow closes its step; Mermaid numbers become the order once')
         def trenumber():
             app.key('Escape')
             v = app.ui()['view']
@@ -1363,49 +1363,26 @@ def main():
             page.get_by_test_id('mermaid-insert').click(); page.wait_for_timeout(150)
             app.key('Escape'); app.key('Escape')
             arrows = lambda: {e['text']: e for e in app.els() if e['type'] == 'connector' and e.get('text')}
-            fetch_id = arrows()['2b. fetch']['id']
-            app.key('Control+f'); page.keyboard.type('2b. fetch'); page.keyboard.press('Enter'); page.wait_for_timeout(80)
+            ids = {t: e['id'] for t, e in arrows().items()}
+            def step(name):
+                e = [x for x in app.els('connector') if x['id'] == ids[name]][0]
+                return (e.get('seq') or {}).get('f', [None])[0] if (e.get('seq') or {}).get('on') else None
+            assert set(ids) == {'ask', 'look up', 'fetch', 'reply'}, list(ids)  # the numbers left the text
+            assert {n: step(n) for n in ids} == {'ask': 1, 'look up': 2, 'fetch': 2, 'reply': 3}, {n: step(n) for n in ids}
+            # a number typed into a label is only text: the order stays
+            app.key('Control+f'); page.keyboard.type('fetch'); page.keyboard.press('Enter'); page.wait_for_timeout(80)
             app.key('Escape')
-            assert app.ui()['selection'] == [fetch_id], app.ui()['selection']
+            assert app.ui()['selection'] == [ids['fetch']], app.ui()['selection']
             app.key('Enter'); page.wait_for_selector('.text-editor')
-            page.keyboard.press('Control+a'); page.keyboard.type('3. fetch'); page.keyboard.press('Escape'); page.wait_for_timeout(100)
-            a = arrows()
-            assert set(a) >= {'1. ask', '2a. look up', '3. fetch', '4. reply'}, list(a)
-            steps = sorted((e['seq']['f'][0], e['text']) for e in a.values() if (e.get('seq') or {}).get('on'))
-            assert [t for _, t in steps] == ['1. ask', '2a. look up', '3. fetch', '4. reply'], steps
-            # Renumber step labels tidies "2a" (now alone in its step) to "2"
-            page.get_by_role('menuitem', name='Animation').click()
-            page.get_by_role('menuitem', name='Renumber step labels').click(); page.wait_for_timeout(80)
-            assert '2. look up' in arrows(), list(arrows())
-            # draw a new arrow and type "3. new": it becomes step 3, the old 3 and 4 move up, and the order follows
-            box = {e['text']: e for e in app.els() if e['type'] == 'shape'}
-            mid = lambda e: (e['x'] + e['w'] / 2, e['y'] + e['h'] / 2)
-            # the bug: "Set as default style" on an arrow in the order made new arrows join its step
-            ask_id = arrows()['1. ask']['id']
-            app.key('Control+f'); page.keyboard.type('1. ask'); page.keyboard.press('Enter'); page.wait_for_timeout(80)
+            page.keyboard.press('Control+a'); page.keyboard.type('7. fetch'); page.keyboard.press('Escape'); page.wait_for_timeout(100)
+            assert '7. fetch' in arrows(), list(arrows())
+            assert {n: step(n) for n in ids} == {'ask': 1, 'look up': 2, 'fetch': 2, 'reply': 3}, {n: step(n) for n in ids}
+            # deleting 'ask' (step 1) closes the gap: the rest move down
+            app.key('Control+f'); page.keyboard.type('ask'); page.keyboard.press('Enter'); page.wait_for_timeout(80)
             app.key('Escape')
-            assert app.ui()['selection'] == [ask_id], app.ui()['selection']
-            page.get_by_role('menuitem', name='Edit').click()
-            page.get_by_role('menuitem', name='Set as default style').click(); page.wait_for_timeout(60)
-            assert 'window' not in (app.js("() => window.__flowsketch.toolStyle('arrow')").get('connectorAnim') or {})
-            n_before = len(app.els())
-            app.tool('a'); app.drag(mid(box['C']), mid(box['E'])); page.wait_for_timeout(80)
-            fresh = app.els()[n_before]
-            assert fresh['type'] == 'connector' and (fresh.get('seq') or {}).get('on'), fresh.get('seq')  # a new arrow joins the order on a page that has one (step 3 here: after the arrow leading into its start)
-            page.keyboard.type('3. new'); page.wait_for_selector('.text-editor'); page.keyboard.press('Escape'); page.wait_for_timeout(100)
-            a = arrows()
-            assert set(a) >= {'1. ask', '2. look up', '3. new', '4. fetch', '5. reply'}, list(a)
-            steps = sorted((e['seq']['f'][0], e['text']) for e in a.values() if (e.get('seq') or {}).get('on'))
-            assert [t for _, t in steps] == ['1. ask', '2. look up', '3. new', '4. fetch', '5. reply'], steps
-            # delete the new step 3 with the Delete key: 4 and 5 close up again, and the order follows
-            new_id = arrows()['3. new']['id']
-            app.key('Control+f'); page.keyboard.type('3. new'); page.keyboard.press('Enter'); page.wait_for_timeout(80)
-            app.key('Escape')
-            assert app.ui()['selection'] == [new_id], app.ui()['selection']
+            assert app.ui()['selection'] == [ids['ask']], app.ui()['selection']
             app.key('Delete'); page.wait_for_timeout(100)
-            a = arrows()
-            steps = sorted((e['seq']['f'][0], e['text']) for e in a.values() if (e.get('seq') or {}).get('on'))
-            assert [t for _, t in steps] == ['1. ask', '2. look up', '3. fetch', '4. reply'], steps
+            assert {n: step(n) for n in ids if n != 'ask'} == {'look up': 1, 'fetch': 1, 'reply': 2}, {n: step(n) for n in ids}
             while app.js('() => window.__flowsketch.history()')['past'] > h0: app.key('Control+z')
             app.js('(v) => window.__flowsketch.setView(v)', v)
         trenumber()
@@ -1429,11 +1406,11 @@ def main():
             dlg.get_by_test_id('anim-fix-step-gap').click(); page.wait_for_timeout(120)
             assert 'There is no step' not in dlg.inner_text() and 'Nothing to fix' in dlg.inner_text(), dlg.inner_text()
             labels = sorted(e['text'] for e in app.els('connector'))
-            assert labels == ['1. ask', '2. query', '3. reply'], labels
+            assert labels == ['ask', 'query', 'reply'], labels
             dlg.locator('.modal-foot').get_by_role('button', name='Close', exact=True).click(); page.wait_for_timeout(80)
             app.key('Control+z')
             labels = sorted(e['text'] for e in app.els('connector'))
-            assert labels == ['1. ask', '3. query', '4. reply'], labels
+            assert labels == ['ask', 'query', 'reply'], labels
             while app.js('() => window.__flowsketch.history()')['past'] > h0: app.key('Control+z')
             app.js('(v) => window.__flowsketch.setView(v)', v)
         tcheckanim()
@@ -1451,7 +1428,7 @@ def main():
             page.get_by_test_id('mermaid-insert').click(); page.wait_for_timeout(150)
             app.key('Escape'); app.key('Escape')
             arrows = lambda: {e['text']: e for e in app.els('connector') if e.get('text')}
-            ask = arrows()['1. ask']
+            ask = arrows()['ask']
             # select the arrow by clicking its middle
             ends = app.js('(id) => window.__flowsketch.connectorEnds(id)', ask['id'])
             app.click(((ends['s']['x'] + ends['e']['x']) / 2, (ends['s']['y'] + ends['e']['y']) / 2))
@@ -1461,7 +1438,7 @@ def main():
             # step 3: the answer moves up to step 1 (the gap closes) and both labels follow
             step.fill('3'); step.press('Enter'); page.wait_for_timeout(120)
             names = {t: e['seq']['f'][0] for t, e in arrows().items()}
-            assert names == {'3. ask': 3, '1. answer': 1}, names
+            assert names == {'ask': 3, 'answer': 1}, names
             # the context menu takes the arrow out of the order; it comes back at the same step
             x, y = app.pt((ends['s']['x'] + ends['e']['x']) / 2, ends['s']['y'])
             page.mouse.click(x, y, button='right'); page.wait_for_selector('.ctx-menu')

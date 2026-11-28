@@ -13,10 +13,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Opening a file saved before this version converts its play order once and says what changed: how many arrows were numbered, how many step numbers were taken out of labels, and anything to check.
 
 ### Changed
+- **Labels are just text.** Typing a number at the start of an arrow's label no longer changes the play order, and deleting an arrow closes the gap in the order without touching the other labels. The order is set with the step fields in the Inspector, Set play order, or Check animation.
+- **Mermaid:** step numbers at the start of arrow labels (`1. ask`, `4a. up`) still set the order when a diagram is inserted, and come out of the label text. Exported Mermaid writes each arrow's step into its label, so importing it again keeps the order. A sequence diagram plays its messages in the order the text gives them.
 - **Each arrow keeps its own place in the play order.** The order is stored as a step number on each arrow (shown in Set play order and the Inspector), instead of hidden timing values that were read back from the numbers at the start of labels.
 - An arrow that isn't in the play order keeps its own animation and loops on its own while the order plays. Before, it waited until the order had finished.
 - **A new animated arrow joins the play order** after the arrow that leads into it, when the page already has a play order (on a page without one, arrows animate together as before). Copies join too. Turning an arrow's animation off takes it out of the order, keeping its step, and turning it back on returns it there. Changing the play order refits the loop to it.
 - The Review panel no longer lists play-order problems; they are in Check animation.
+- **Removed:** Animation ▸ Play in label order, Play in label order on every page, Renumber step labels, and the "Keep arrow step numbers in sequence" preference, now that labels don't set the order.
 
 ## [0.1.59] - 2026-11-25
 

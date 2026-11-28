@@ -22,7 +22,7 @@ const DID: Record<string, string> = {
   describe_page: 'Read the page', get_item: 'Looked at an item', find_items: 'Searched the page', list_pages: 'Listed the pages', get_play_order: 'Read the play order',
   add_shape: 'Added a shape', connect: 'Added an arrow', remove: 'Removed an item', set_label: 'Changed a label', set_shape: 'Changed a shape’s kind',
   set_color: 'Changed colours', set_arrow: 'Changed an arrow', add_container: 'Added a container', move_into: 'Moved items into a container',
-  renumber_steps: 'Renumbered the steps', play_in_label_order: 'Set the play order', auto_layout: 'Laid out the page again', route_arrows: 'Routed arrows',
+  set_sequence: 'Set the play order', fix_animation: 'Fixed the animation', auto_layout: 'Laid out the page again', route_arrows: 'Routed arrows',
   apply_theme: 'Applied a theme', lint: 'Checked the page', snapshot: 'Looked at a picture of the draft',
   align: 'Lined shapes up', distribute: 'Evened out gaps', match_size: 'Matched sizes', move: 'Moved shapes', layout_score: 'Scored the layout', place_labels: 'Moved arrow labels', spread_out: 'Spread everything out', label_to_callout: 'Moved label text to a callout',
 };

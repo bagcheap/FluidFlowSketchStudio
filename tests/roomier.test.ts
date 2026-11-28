@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultToolStyle, makeConnector, makeShape, newDocument } from '../src/model/defaults';
 import { spreadOut } from '../src/layout/arrange';
-import { labelToCallout, stepPrefix } from '../src/layout/labels';
+import { labelToCallout } from '../src/layout/labels';
 import { wrapInContainer } from '../src/store/containers';
 import { layoutScore, LONG_LABEL } from '../src/lint/score';
 import { CALLOUT_TEXT, estimateText, runTool, startSession, type ToolContext } from '../src/ai/toolkit';
@@ -53,13 +53,13 @@ describe('Spread out', () => {
 
 describe('labels to callouts', () => {
   const long = '17. Entra OBO: /token (jwt-bearer, requested_token_use=on_behalf_of, assertion = user token, client = agent app ID + secret/cert) → token with aud = SF exchange app';
-  it('keeps the step number and a few words on the arrow, puts the whole text in a callout nearby', () => {
+  it('keeps a few words on the arrow, puts the whole text in a callout nearby', () => {
     const a = box(0, 0, 'Gateway'), b = box(600, 0, 'Entra'), c = arrow(a, b, long);
     const d = doc(a, b, c);
     expect(layoutScore(d).longLabels).toBe(1);
     const r = labelToCallout(d, c.id, 'Entra OBO token exchange', CALLOUT_TEXT, estimateText)!;
     const ar = get<ConnectorElement>(r.doc, c.id), co = get<TextElement>(r.doc, r.calloutId);
-    expect(ar.text).toBe('17. Entra OBO token exchange');
+    expect(ar.text).toBe('Entra OBO token exchange');
     expect(ar.note).toBe(long);
     expect(co.type).toBe('text');
     expect(co.text).toBe(long);
@@ -70,11 +70,10 @@ describe('labels to callouts', () => {
     expect(layoutScore(r.doc).longLabels).toBe(0);
     expect(ar.text.length).toBeLessThanOrEqual(LONG_LABEL);
   });
-  it('adds the step number when the short label leaves it out; ignores unlabelled and locked arrows', () => {
+  it('the short label is kept as given (labels are text); ignores unlabelled and locked arrows', () => {
     const a = box(0, 0, 'A'), b = box(500, 0, 'B'), c = arrow(a, b, '8a.1 first use only: browser redirect to Entra');
-    expect(stepPrefix(c.text)).toBe('8a.1');
     const r = labelToCallout(doc(a, b, c), c.id, 'sign-in redirect', CALLOUT_TEXT, estimateText)!;
-    expect(get<ConnectorElement>(r.doc, c.id).text).toBe('8a.1. sign-in redirect');
+    expect(get<ConnectorElement>(r.doc, c.id).text).toBe('sign-in redirect');
     expect(labelToCallout(doc(a, b, arrow(a, b, '')), 'x', 'y', CALLOUT_TEXT, estimateText)).toBeNull();
     const lk = { ...c, locked: true };
     expect(labelToCallout(doc(a, b, lk), lk.id, 'y', CALLOUT_TEXT, estimateText)).toBeNull();
@@ -105,7 +104,7 @@ describe('Claude keeps container colours', () => {
     expect(await runTool(s, 'spread_out', { factor: 1.5 })).toMatchObject({ ok: true });
     const r = await runTool(s, 'label_to_callout', { id: 'a1', short_label: 'go now' });
     expect(r).toMatchObject({ ok: true });
-    expect(JSON.parse((r as { content: string }).content)).toMatchObject({ label: '1. go now' });
+    expect(JSON.parse((r as { content: string }).content)).toMatchObject({ label: 'go now' });
     expect(await runTool(s, 'label_to_callout', { id: 's1', short_label: 'x' })).toMatchObject({ ok: false });
   });
 });

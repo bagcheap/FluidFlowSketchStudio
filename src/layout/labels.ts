@@ -117,25 +117,17 @@ export function placeNote(doc: FlowDocument, w: number, h: number, near: Point, 
   return { x: Math.round(best.x), y: Math.round(best.y), w, h };
 }
 
-/** The leading step number of a label ("17", "4a", "8a.1"), or ''. */
-export function stepPrefix(label: string): string {
-  const m = /^\s*(\d{1,3}[a-z]?(?:\.\d{1,3}[a-z]?){0,5})(?=$|[\s.):\-])/i.exec(label);
-  return m ? m[1] : '';
-}
-
 /**
- * Move most of a long arrow label into a callout text box near the arrow: the arrow keeps `short` (always starting
- * with its step number, so the play order and step numbering are unchanged) and the whole label goes into the
- * callout, which starts with the same number so the two are easy to match. The full label is also kept as the
- * arrow's hover note (unless it already has one). Returns null for an arrow without a label or a locked one.
+ * Move most of a long arrow label into a callout text box near the arrow: the arrow keeps `short` and the whole label
+ * goes into the callout. The full label is also kept as the arrow's hover note (unless it already has one). Labels are
+ * text (the play order is the arrow's own), so nothing about the order changes. Returns null for an arrow without a
+ * label or a locked one.
  */
 export function labelToCallout(doc: FlowDocument, arrowId: string, short: string, text: TextStyle, measure: (s: string, w: number) => { w: number; h: number }): { doc: FlowDocument; calloutId: string } | null {
   const c = doc.elements.find((e): e is ConnectorElement => e.id === arrowId && e.type === 'connector');
   if (!c || c.locked || !c.text.trim()) return null;
-  const full = c.text.trim(), num = stepPrefix(full);
-  let s = short.replace(/\s+/g, ' ').trim();
-  if (num && stepPrefix(s) !== num) s = `${num}. ${s.replace(/^[\s.):\-]+/, '')}`.trim();
-  if (!s || s === `${num}.`) s = num ? `${num}. ${full.slice(full.indexOf(num) + num.length).replace(/^[\s.):\-]+/, '').split(' ').slice(0, 3).join(' ')}` : full.split(' ').slice(0, 4).join(' ');
+  const full = c.text.trim();
+  const s = short.replace(/\s+/g, ' ').trim() || full.split(' ').slice(0, 4).join(' ');
   const shortened: ConnectorElement = { ...c, text: s, ...(c.note ? {} : { note: full.slice(0, 1000) }) };
   let d: FlowDocument = { ...doc, elements: doc.elements.map((e) => (e.id === c.id ? shortened : e)) };
   d = placeLabels(d, [c.id]).doc;
