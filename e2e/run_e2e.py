@@ -4,7 +4,7 @@ input in headless Chromium via Playwright. Exported files are verified on disk (
 
 Usage:  npm run build && npx vite preview --port 4173 &   then   python3 e2e/run_e2e.py [base_url] [out_dir]
 """
-import json, os, re, sys, time, traceback
+import csv, io, json, os, re, sys, time, traceback
 from playwright.sync_api import sync_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:4173/'
@@ -1494,6 +1494,63 @@ def main():
             while app.js('() => window.__flowsketch.history()')['past'] > h0: app.key('Control+z')
             app.js('(v) => window.__flowsketch.setView(v)', v)
         tresponse()
+
+        @test('Play-order cheatsheet: export lists the arrows by reference; an edited sheet sets their steps; a bad row changes nothing; one undo')
+        def tcheatsheet():
+            app.key('Escape')
+            v = app.ui()['view']
+            h0 = app.js('() => window.__flowsketch.history()')['past']
+            page.get_by_role('button', name='Add page').click(); page.wait_for_timeout(100)
+            app.js('() => window.__flowsketch.setView({x: 40000, y: 40000, zoom: 1})')
+            page.get_by_role('menuitem', name='Insert').click()
+            page.get_by_role('menuitem', name='Diagram from text (Mermaid)…').click()
+            page.get_by_label('Flowchart text').fill('flowchart LR\n  A -->|ask| B\n  B -->|answer| C\n  C -->|done| D')
+            page.get_by_test_id('mermaid-insert').click(); page.wait_for_timeout(150)
+            app.key('Escape'); app.key('Escape')
+            by_text = lambda: {e['text']: e for e in app.els('connector') if e.get('text')}
+            refs = {t: e['ref'] for t, e in by_text().items()}
+            assert len(refs) == 3 and all(refs.values()), refs
+            before = {t: e.get('seq') for t, e in by_text().items()}
+            # export through Export > Play-order cheatsheet (.csv): this page's arrows, one row each
+            page.get_by_role('menuitem', name='Export').first.click()
+            with page.expect_download() as dl:
+                page.get_by_role('menuitem', name='Play-order cheatsheet (.csv)').click()
+            sheet = os.path.join(OUT, 'e2e-cheatsheet.csv'); dl.value.save_as(sheet)
+            rows = list(csv.reader(io.StringIO(open(sheet, encoding='utf-8-sig').read())))
+            assert rows[0] == ['ref', 'from', 'label', 'to', 'request', 'response'], rows[0]
+            assert sorted(r[0] for r in rows[1:]) == sorted(refs.values()), rows
+            # edit the steps in the sheet (labels stay as they are): ask 1, answer 2 with response 4, done out of the order
+            steps = {'ask': ('1', ''), 'answer': ('2', '4'), 'done': ('', '')}
+            for r in rows[1:]:
+                r[4], r[5] = steps[r[2]]
+            buf = io.StringIO(); csv.writer(buf, lineterminator='\r\n').writerows(rows)
+            edited = os.path.join(OUT, 'e2e-cheatsheet-edited.csv')
+            open(edited, 'w', encoding='utf-8', newline='').write(buf.getvalue())
+            # Animation > Import play order from a sheet...: matched by reference
+            page.get_by_role('menuitem', name='Animation').click()
+            with page.expect_file_chooser() as fc:
+                page.get_by_role('menuitem', name='Import play order from a sheet…').click()
+            fc.value.set_files(edited)
+            page.get_by_text('Play order updated for 2 arrows', exact=False).wait_for(timeout=5000)
+            now = {t: e.get('seq') for t, e in by_text().items()}
+            assert now['ask'] and now['ask']['on'] and now['ask']['f'] == [1] and 'b' not in now['ask'], now
+            assert now['answer']['on'] and now['answer']['f'] == [2] and now['answer']['b'] == [4], now
+            assert not (now['done'] or {}).get('on'), now
+            # a sheet naming an arrow that is not on the page changes nothing and says why
+            bad = os.path.join(OUT, 'e2e-cheatsheet-bad.csv')
+            open(bad, 'w', encoding='utf-8').write('ref,request,response\r\nA9999,1,\r\n')
+            page.get_by_role('menuitem', name='Animation').click()
+            with page.expect_file_chooser() as fc:
+                page.get_by_role('menuitem', name='Import play order from a sheet…').click()
+            fc.value.set_files(bad)
+            page.get_by_text('Nothing changed', exact=False).wait_for(timeout=5000)
+            assert by_text()['ask']['seq'] == now['ask'], by_text()['ask'].get('seq')
+            # the good import was one undo step
+            app.key('Control+z'); page.wait_for_timeout(80)
+            assert {t: e.get('seq') for t, e in by_text().items()} == before, {t: e.get('seq') for t, e in by_text().items()}
+            while app.js('() => window.__flowsketch.history()')['past'] > h0: app.key('Control+z')
+            app.js('(v) => window.__flowsketch.setView(v)', v)
+        tcheatsheet()
 
         @test('Review panel: lists likely mistakes as you edit; click selects; hide; page snapshot for the AI tools')
         def treview():
