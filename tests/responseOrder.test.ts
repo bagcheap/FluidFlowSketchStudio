@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { defaultToolStyle, makeConnector, makeShape, newDocument } from '../src/model/defaults';
-import { arrivingKey, responseKey } from '../src/model/playlist';
+import { arrivingKey, responseKey, withRoundTripResponses } from '../src/model/playlist';
 import type { ConnectorElement, FlowDocument, SeqKey } from '../src/model/types';
 import { checkAnimation, fixAnimation } from '../src/lint/playAudit';
 import { fitLoopToPlay } from '../src/store/sequence';
@@ -109,5 +109,16 @@ describe('the loop follows the play order without being asked', () => {
     const s = shapes();
     useDoc.getState().load({ ...doc([s.A, s.B, arrow(s, 'A', 'B', null)]), animation: { ...newDocument().animation, duration: 7 } });
     expect(useDoc.getState().doc.animation.duration).toBe(7);
+  });
+});
+
+describe('files saved before response steps existed', () => {
+  it('a round trip with a request step gets its response when the file is migrated', () => {
+    const s = shapes();
+    const rt = { ...arrow(s, 'A', 'B', [1]), anim: { mode: 'travel' as const, direction: 'roundTrip' as const } };
+    const fwd = arrow(s, 'B', 'C', [2]);
+    const els = withRoundTripResponses([s.A, s.B, s.C, rt, fwd], newDocument().animation);
+    expect(seqOf(doc(els), rt.id)).toEqual({ on: true, f: [1], b: [1, 1] });
+    expect(seqOf(doc(els), fwd.id)).toEqual({ on: true, f: [2] });
   });
 });

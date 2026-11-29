@@ -1,7 +1,8 @@
 // The playlist: which arrow plays when, stored as numbers on each arrow (see docs/design/play-order.md). Pure rules:
 // numbering, making room, closing gaps, hiding and restoring, and the migration of files that stored the order as
 // play windows and numbers in labels. Nothing here touches the editor or the renderer. Works on one page's elements.
-import type { ArrowSeq, ConnectorElement, DiagramElement, FlowDocument, SeqKey } from './types';
+import type { AnimationSettings, ArrowSeq, ConnectorElement, DiagramElement, FlowDocument, SeqKey } from './types';
+import { resolveConnectorAnim } from '../engine/animation';
 
 export const MAX_STEP = 9999;
 export const MAX_DEPTH = 5; // sub-levels below a step
@@ -305,6 +306,23 @@ export function migrateElements(els: Els, nextRef: number, report: PlaylistRepor
 }
 
 /** A whole file (v19 and older): every page's arrows migrated in tab order, with one reference counter. */
+/**
+ * A round trip (animated as one) gets a response step after its request, placed as the editor places one. Files saved
+ * before the playlist had response steps never had one, so their round trips would play one way only. Pure.
+ */
+export function withRoundTripResponses(els: Els, anim: AnimationSettings): Els {
+  const roundTrip = (c: ConnectorElement) => resolveConnectorAnim(anim, c).direction === 'roundTrip';
+  const todo = arrowsOf(els).filter((c) => c.seq?.on && c.seq.f && !c.seq.b && roundTrip(c)).sort((a, b) => cmpKey(a.seq!.f!, b.seq!.f!));
+  let cur = els;
+  for (const c of todo) {
+    const k = responseKey(cur, c.id);
+    if (!k) continue;
+    const r = setLeg(cur, c.id, 'b', k);
+    if (!r.error) cur = r.elements;
+  }
+  return cur;
+}
+
 export function migrateDocument(doc: FlowDocument): { doc: FlowDocument; report: PlaylistReport } {
   const report: PlaylistReport = { stripped: [], conflicts: [], subSteps: [], refs: 0 };
   let ref = 1;
@@ -314,8 +332,9 @@ export function migrateDocument(doc: FlowDocument): { doc: FlowDocument; report:
     const els = pg.id === doc.activePage ? doc.elements : pg.elements;
     const r = migrateElements(els, ref, report);
     ref = r.nextRef;
-    if (pg.id === doc.activePage) { elements = r.elements; return pg; }
-    return { ...pg, elements: r.elements };
+    const withResponses = withRoundTripResponses(r.elements, doc.animation);
+    if (pg.id === doc.activePage) { elements = withResponses; return pg; }
+    return { ...pg, elements: withResponses };
   });
   return { doc: { ...doc, pages, elements, arrowCounter: ref }, report };
 }
