@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { playPhase, playSchedule, renderDocumentAtTime } from '../src/engine/render';
 import { parseSequence } from '../src/import/mermaidSequence';
+import { checkAnimation } from '../src/lint/playAudit';
 import { buildSequence } from '../src/import/sequenceBuild';
 import { defaultToolStyle, newDocument } from '../src/model/defaults';
 import { parseDocument, serializeDocument } from '../src/model/schema';
@@ -30,10 +31,12 @@ describe('message-by-message playback', () => {
     const r = buildSequence(newDocument(), parseSequence(TEXT), { ...tools, arrow: rt }, { x: 0, y: 0 });
     const conn = (d: FlowDocument, id: string) => d.elements.find((e) => e.id === id) as ConnectorElement;
     for (const id of r.messageIds) expect(conn(r.doc, id).anim?.direction).toBe('forward');
-    // an existing round-trip arrow played in order becomes one-way too
+    // a round trip is the arrow's own direction: putting it in the order keeps it, and the audit notes its one arrowhead
     const id = r.messageIds[0];
     const d = { ...r.doc, elements: r.doc.elements.map((e) => (e.id === id ? { ...e, anim: { ...(e as ConnectorElement).anim, direction: 'roundTrip' as const } } : e)) } as FlowDocument;
-    expect(conn(setPlayOrder(d, r.messageIds).doc, id).anim?.direction).toBe('forward');
+    const played = setPlayOrder(d, r.messageIds).doc;
+    expect(conn(played, id).anim?.direction).toBe('roundTrip');
+    expect(checkAnimation(played).find((i) => i.rule === 'round-trip-heads')?.ids).toEqual([id]);
   });
 
   it('playPhase: progress inside the window, nothing outside, wrapping with the loop', () => {

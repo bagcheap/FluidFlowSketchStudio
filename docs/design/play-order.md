@@ -130,6 +130,12 @@ arrow carries its own playlist numbers, and label text has no effect on the anim
 - The Inspector's Response field (round trips) sets `b`; the Add a response step button uses the Response placement
   below. The hover note shows `B`.
 
+## Arrowheads and direction
+
+- Arrowheads are drawing style, set per end. The animation direction decides round trip (`roundTrip`), and that alone decides whether an arrow has a Response step.
+- Creation-time rules only: sequence messages with two heads (`flowDirection`) and the flowchart `<-->` import give a round trip. Existing arrows keep their direction when they go in the order.
+- Check animation's `round-trip-heads` (info): a round trip with one arrowhead; the fix adds the missing one, or leave it.
+
 ## Response placement
 
 - A response goes after its request, and after every playlist arrow that arrives at the shape it answers from (the

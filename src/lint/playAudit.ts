@@ -10,7 +10,7 @@ import { isLifeline } from '../editor/hitTest';
 import { fitLoopToPlay } from '../store/sequence';
 
 export type AnimSeverity = 'warning' | 'info';
-export type AnimRule = 'not-animated' | 'before-lead' | 'before-response' | 'outside-playlist' | 'step-gap' | 'loop-short' | 'loop-long';
+export type AnimRule = 'not-animated' | 'before-lead' | 'before-response' | 'round-trip-heads' | 'outside-playlist' | 'step-gap' | 'loop-short' | 'loop-long';
 
 export interface AnimIssue {
   rule: AnimRule;
@@ -38,11 +38,23 @@ function nameOf(c: ConnectorElement): string {
   return `The unlabelled arrow ${c.ref ?? ''}`.trim();
 }
 
+/** A round trip (out and back) with an arrowhead at only one end: the way back has no visible arrowhead. Info only. */
+function headsIssues(doc: FlowDocument, arrows: ConnectorElement[]): AnimIssue[] {
+  const out: AnimIssue[] = [];
+  for (const c of arrows) {
+    const r = resolveConnectorAnim(doc.animation, c);
+    if (r.mode !== 'travel' || r.direction !== 'roundTrip' || (c.startHead !== 'none' && c.endHead !== 'none')) continue;
+    const what = c.startHead === 'none' && c.endHead === 'none' ? 'has no arrowhead' : c.startHead === 'none' ? 'has an arrowhead at its end only' : 'has an arrowhead at its start only';
+    out.push({ rule: 'round-trip-heads', severity: 'info', ids: [c.id], message: `${nameOf(c)} goes out and back, but ${what}; the way back has no arrowhead. Leave it if that is what you want`, fix: 'Add the missing arrowhead' });
+  }
+  return out;
+}
+
 /** Every problem on this page, most serious first (warnings, then notes), in the order they were found. */
 export function checkAnimation(doc: FlowDocument): AnimIssue[] {
   const arrows = doc.elements.filter((e): e is ConnectorElement => e.type === 'connector' && !e.bar);
   const listed = arrows.filter(inPlaylist);
-  if (!listed.length) return [];
+  if (!listed.length) return headsIssues(doc, arrows);
   const out: AnimIssue[] = [];
   const animated = (c: ConnectorElement) => resolveConnectorAnim(doc.animation, c).mode !== 'none';
 
@@ -62,6 +74,8 @@ export function checkAnimation(doc: FlowDocument): AnimIssue[] {
 
   const outside = arrows.filter((c) => { const lifeline: boolean = isLifeline(c); return !c.seq && animated(c) && !lifeline; });
   if (outside.length) out.push({ rule: 'outside-playlist', severity: 'info', ids: outside.map((c) => c.id), message: `${outside.length === 1 ? `${nameOf(outside[0])} isn’t` : `${outside.length} arrows aren’t`} in the playlist, so ${outside.length === 1 ? 'it loops' : 'they loop'} on ${outside.length === 1 ? 'its own' : 'their own'} while the playlist plays`, fix: 'Add to the playlist' });
+
+  out.push(...headsIssues(doc, arrows));
 
   // steps used by any leg (a response step is a step too)
   const used = new Set(listed.flatMap((c) => [c.seq!.f![0], ...(c.seq!.b ? [c.seq!.b[0]] : [])]));
@@ -106,6 +120,8 @@ export function fixAnimation(doc: FlowDocument, rule: AnimRule, ids: string[]): 
       }
       return { ...doc, elements: els };
     }
+    case 'round-trip-heads':
+      return { ...doc, elements: doc.elements.map((e) => (e.type === 'connector' && want.has(e.id) && !e.locked ? { ...e, startHead: e.startHead === 'none' ? 'arrow' : e.startHead, endHead: e.endHead === 'none' ? 'arrow' : e.endHead } : e)) };
     case 'outside-playlist': {
       let els = doc.elements;
       for (const id of ids) {

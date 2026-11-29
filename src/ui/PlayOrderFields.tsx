@@ -4,6 +4,8 @@
 import { useEffect, useState } from 'react';
 import type { ConnectorElement } from '../model/types';
 import { keyText } from '../model/playlist';
+import { resolveConnectorAnim } from '../engine/animation';
+import { useDoc } from '../store/docStore';
 import * as cmd from '../store/commands';
 import { Row, Section, Toggle } from './controls';
 
@@ -36,7 +38,9 @@ export function PlayOrderSection({ arrows }: { arrows: ConnectorElement[] }) {
   const inOrder = arrows.filter((c) => !!c.seq?.on && !!c.seq.f);
   const one = arrows.length === 1 ? arrows[0] : null;
   const held = one?.seq && !one.seq.on ? one.seq : null; // taken out of the order, its step kept
-  const roundTrip = !!one && (one.startHead !== 'none' && one.endHead !== 'none' || one.anim?.direction === 'roundTrip');
+  const docAnim = useDoc((s) => s.doc.animation);
+  // a round trip is the animation's direction, whatever the arrowheads are
+  const roundTrip = !!one && resolveConnectorAnim(docAnim, one).direction === 'roundTrip';
   const step = one?.seq?.f ? keyText(one.seq.f) : '';
   const response = one?.seq?.b ? keyText(one.seq.b) : '';
   return (

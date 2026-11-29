@@ -123,12 +123,12 @@ describe('set play order', () => {
     expect(playSchedule(applyPlaySteps({ ...base, elements: [...base.elements, { ...short, id: 'extra' }] }, [[short.id], [long.id], ['extra']])).seconds).toBeGreaterThan(s.seconds);
   });
 
-  it('two-headed arrows play out and back; one-headed ones the way they point', () => {
+  it('putting an arrow in the order keeps its direction; its arrowheads do not change it', () => {
     const { doc, ids } = fourArrows();
     const both = doc.elements.map((e) => (e.id === ids[1] ? { ...(e as ConnectorElement), startHead: 'arrow' as const } : e));
     const d = applyPlaySteps({ ...doc, elements: both }, [[ids[0]], [ids[1]]]);
     const dir = (id: string) => (d.elements.find((e) => e.id === id) as ConnectorElement).anim?.direction;
-    expect(dir(ids[1])).toBe('roundTrip');
+    expect(dir(ids[1]) ?? 'forward').toBe('forward');
     expect(dir(ids[0]) ?? 'forward').toBe('forward');
   });
 

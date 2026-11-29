@@ -16,6 +16,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Opening a file saved before this version converts its play order once and says what changed: how many arrows were numbered, how many step numbers were taken out of labels, and anything to check.
 
 ### Changed
+- **Arrowheads and animation direction are separate.** A round trip is set by the arrow's direction, not by its arrowheads: the Response step appears for round trips only, and putting an arrow in the play order no longer changes its direction. Check animation notes a round trip with an arrowhead at one end only, and can add the missing one.
 - **The loop follows the play order automatically.** It is fitted every time the diagram changes and when a file opens, so Fit the loop is no longer needed. A loop length set by hand is replaced the next time the diagram changes while it has a play order.
 - **Labels are just text.** Typing a number at the start of an arrow's label no longer changes the play order, and deleting an arrow closes the gap in the order without touching the other labels. The order is set with the step fields in the Inspector, Set play order, or Check animation.
 - **Mermaid:** step numbers at the start of arrow labels (`1. ask`, `4a. up`) still set the order when a diagram is inserted, and come out of the label text. Exported Mermaid writes each arrow's step into its label, so importing it again keeps the order. A sequence diagram plays its messages in the order the text gives them.

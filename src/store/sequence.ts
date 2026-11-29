@@ -95,6 +95,7 @@ export function addParticipant(doc: FlowDocument, at: Point, actor: boolean, too
 }
 
 /** A highlight travels the way its arrow points: out and back on a two-headed arrow; otherwise a remembered round trip becomes one-way. */
+/** At creation only (sequence messages and imports): two arrowheads make a message out and back. Not applied to existing arrows. */
 export function flowDirection(c: Pick<ConnectorElement, 'anim' | 'startHead' | 'endHead'>): ConnectorElement['anim'] {
   if (c.startHead !== 'none' && c.endHead !== 'none') return { ...c.anim, direction: 'roundTrip' }; // heads at both ends: out and back
   return c.anim?.direction === 'roundTrip' ? { ...c.anim, direction: 'forward' } : c.anim;
@@ -281,7 +282,8 @@ export function readPlaySteps(doc: FlowDocument): string[][] {
  * An arrow as it plays in the playlist: a travelling highlight, out and back if it has two heads, otherwise the way it
  * points (whatever the arrow tool remembers).
  */
-const asPlaying = (c: ConnectorElement): ConnectorElement => ({ ...c, anim: { ...flowDirection(c), mode: 'travel' as const } });
+// Putting an arrow in the order only makes it travel: its direction is its own setting, not its arrowheads'.
+const asPlaying = (c: ConnectorElement): ConnectorElement => ({ ...c, anim: { ...c.anim, mode: 'travel' as const } });
 
 /**
  * Write playlist numbers: each arrow in `keys` gets its step (equal steps play together; a response that no longer
