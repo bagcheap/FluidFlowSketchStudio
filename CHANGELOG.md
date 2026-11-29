@@ -25,6 +25,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The Review panel no longer lists play-order problems; they are in Check animation.
 - **Removed:** Animation ▸ Play in label order, Play in label order on every page, Renumber step labels, and the "Keep arrow step numbers in sequence" preference, now that labels don't set the order.
 
+### Fixed
+- **Round trips keep both ways in the play order.** Opening a file saved before response steps existed gives each round-trip arrow its response step, so it plays out and back in the playlist as well as on the canvas.
+
 ## [0.1.59] - 2026-11-25
 
 ### Added
