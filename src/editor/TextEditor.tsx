@@ -75,7 +75,7 @@ export function TextEditor({ id, toScreen, onDone }: { id: string; toScreen: (p:
     const pad = ts.padding;
     const h = lines * lh;
     const top = ts.vAlign === 'top' ? tb.y + pad : ts.vAlign === 'bottom' ? tb.y + tb.h - pad - h : tb.y + (tb.h - h) / 2;
-    inner = { ...common, left: (tb.x + pad) * z, top: top * z, width: Math.max(20, tb.w - pad * 2) * z + (el.type === 'text' ? 400 : 2), height: h * z + 4 };
+    inner = { ...common, left: (tb.x + pad) * z, top: top * z, width: Math.max(20, tb.w - pad * 2) * z + 2, height: h * z + 4 }; // a text box wraps at its own width while it is edited
     if (el.type === 'text') inner.textAlign = 'left';
   }
 

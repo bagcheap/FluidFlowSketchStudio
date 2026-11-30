@@ -23,7 +23,7 @@ import { ShapeIcon } from '../ui/ShapeIcon';
 import { SHAPE_LABELS } from '../engine/shapes';
 import { Copy } from 'lucide-react';
 import { liveCameraView, visibleArea } from '../store/commands';
-import { afterDelete, applyStyle, clearAllPlayOrder, setAnimation, cloneElements, endPlayOrder, playOrderClick, dropSvgIcons, expandGroups, fitShapeToText, importIconLibraryFiles, insertIcon, insertImage, quickConnect, stage, styleOf, zoomAt } from '../store/commands';
+import { afterDelete, applyStyle, clearAllPlayOrder, setAnimation, cloneElements, endPlayOrder, playOrderClick, dropSvgIcons, expandGroups, fitShapeToText, fitTextHeight, importIconLibraryFiles, insertIcon, insertImage, quickConnect, stage, styleOf, zoomAt } from '../store/commands';
 import { ICON_DRAG_TYPE } from '../ui/IconsPanel';
 import { TextEditor } from './TextEditor';
 import { placeSizeMarks, sizeSnap, spacingSnap, type GapMark } from './spacing';
@@ -247,7 +247,7 @@ export function Canvas() {
     if (singleBox && !singleBox.locked) {
       if (singleBox.type !== 'container' && near(toWorld(singleBox, STILL, { x: singleBox.w / 2, y: -26 / view.zoom }))) return { kind: 'rotate' }; // containers stay upright
       for (const [h, fx, fy] of HANDLES) {
-        if ((singleBox.type === 'text') && (h === 'n' || h === 's')) continue;
+        if (singleBox.type === 'text' && h !== 'e' && h !== 'w') continue; // a text box resizes by its width only
         if (near(toWorld(singleBox, STILL, { x: fx * singleBox.w, y: fy * singleBox.h }))) return { kind: 'resize', handle: h };
       }
     }
@@ -1176,7 +1176,7 @@ export function Canvas() {
         overlayEls.push(<circle key="rot" cx={rp.x} cy={rp.y} r={hs * 0.6} fill="var(--panel)" stroke={accent} strokeWidth={1.5 / z} />);
       }
       for (const [h, fx, fy] of HANDLES) {
-        if (singleBox.type === 'text' && (h === 'n' || h === 's')) continue;
+        if (singleBox.type === 'text' && h !== 'e' && h !== 'w') continue; // a text box resizes by its width only
         const p = toWorld(singleBox, STILL, { x: fx * singleBox.w, y: fy * singleBox.h });
         overlayEls.push(<rect key={h} x={p.x - hs / 2} y={p.y - hs / 2} width={hs} height={hs} rx={2 / z} fill="var(--panel)" stroke={accent} strokeWidth={1.5 / z} transform={`rotate(${singleBox.rotation} ${p.x} ${p.y})`} />);
       }
@@ -1384,7 +1384,7 @@ export function Canvas() {
           return;
         }
         // typing a label on an icon whose label is hidden shows it
-        D.commit((d) => updateMembership(mapElements(d, [id], (x) => fitShapeToText({ ...x, text, ...(x.type === 'icon' && x.labelPos === 'none' && text.trim() ? { labelPos: 'below' } : {}) } as DiagramElement)), [id])); // a shape that grew to fit its text grows its container too
+        D.commit((d) => updateMembership(mapElements(d, [id], (x) => (x.type === 'text' ? fitTextHeight({ ...x, text } as DiagramElement) : fitShapeToText({ ...x, text, ...(x.type === 'icon' && x.labelPos === 'none' && text.trim() ? { labelPos: 'below' } : {}) } as DiagramElement))), [id])); // a shape that grew to fit its text grows its container too
       }} />}
     </div>
   );
@@ -1417,7 +1417,7 @@ function resizeBox(o: BoxElement, h: Handle, p: Point, keepRatio: boolean): BoxE
       const s = w / Math.max(1, o.w);
       res = { ...res, textStyle: { ...o.textStyle, fontSize: Math.max(6, Math.round(o.textStyle.fontSize * s * 10) / 10) } } as BoxElement;
     }
-    res = fitShapeToText(res) as BoxElement;
+    res = fitTextHeight(res) as BoxElement; // the width is the one the user drags; only the height follows the text
     if (h.length === 1) res = { ...res, w } as BoxElement;
   }
   return res;

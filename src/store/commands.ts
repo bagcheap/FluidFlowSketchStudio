@@ -808,6 +808,14 @@ export function placeIcon(icon: IconAsset, c: { x: number; y: number }) {
   U().select([el.id]);
 }
 
+/** A text box keeps the width it was given and grows or shrinks in height to fit its wrapped text. */
+export function fitTextHeight(e: DiagramElement): DiagramElement {
+  if (e.type !== 'text') return e;
+  const pad = e.textStyle.padding;
+  const lay = layoutText(e.text || ' ', e.textStyle, Math.max(8, e.w - pad * 2) + 1);
+  return { ...e, h: Math.ceil(lay.height + pad * 2) };
+}
+
 /** Grow a shape so its label fits (auto expansion). */
 export function fitShapeToText(e: DiagramElement): DiagramElement {
   if (e.type === 'text') {

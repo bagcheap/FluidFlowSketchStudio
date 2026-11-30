@@ -9,6 +9,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Changed
 - **Swap two arrows' steps by typing.** Typing a request step that exactly one other arrow in the play order already uses swaps the two arrows' steps (5 and 8 trade places, nothing else moves). Typing into an empty step, or a step several arrows share, works as before.
 
+### Fixed
+- **Text boxes keep their width.** Editing a text box no longer stretches it to one long line: it keeps the width you gave it and its height follows the wrapped text. Text boxes resize by their width only, like arrow labels.
+
 ## [0.2.0] - 2026-11-30
 
 ### Added
