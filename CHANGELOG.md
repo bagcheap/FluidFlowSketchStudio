@@ -4,6 +4,11 @@ All notable changes to FlowSketch Studio, newest first. The same list appears in
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Each version has up to three groups: **Added** for new features, **Changed** for changes to existing behaviour, and **Fixed** for bug fixes.
 
+## [Unreleased]
+
+### Changed
+- **Swap two arrows' steps by typing.** Typing a request step that exactly one other arrow in the play order already uses swaps the two arrows' steps (5 and 8 trade places, nothing else moves). Typing into an empty step, or a step several arrows share, works as before.
+
 ## [0.2.0] - 2026-11-30
 
 ### Added

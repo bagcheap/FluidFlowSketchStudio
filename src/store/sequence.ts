@@ -2,12 +2,12 @@
 // A participant is a box with a lifeline: a dashed line attached to the box at its bottom edge and at a point below
 // it. Messages are arrows attached to two participants at one height, so they stay on the lifelines when the
 // participants move. Pure document functions; the canvas gestures call them.
-import type { AnimationSettings, BoxElement, ConnectorElement, ContainerElement, DiagramElement, Endpoint, FlowDocument, Point, ToolStyle } from '../model/types';
+import type { AnimationSettings, BoxElement, ConnectorElement, ContainerElement, DiagramElement, Endpoint, FlowDocument, Point, SeqKey, ToolStyle } from '../model/types';
 import { baseFields, makeConnector, makeShape } from '../model/defaults';
 import { isLifeline } from '../editor/hitTest';
 import { BAR_W, makeLookup, playSchedule } from '../engine/render';
 import { connectorPath } from '../engine/connectors';
-import { cmpKey, joinStep, keyText, labelKey, parseKey, responseKey, setActive, setLeg, stripNumber } from '../model/playlist';
+import { cmpKey, entriesOf, joinStep, keyText, labelKey, parseKey, responseKey, setActive, setLeg, stripNumber } from '../model/playlist';
 import { resolveConnectorAnim } from '../engine/animation';
 
 export { BAR_W };
@@ -536,12 +536,37 @@ export function setInOrder(doc: FlowDocument, ids: string[], on: boolean): FlowD
  * The Inspector's step field: a request step ("4", "8.1") for an arrow, or its response ("b"). An empty request step takes
  * the arrow out of the order. Moves the other steps to make room, or closes the gap left behind. `error` says why not.
  */
+/**
+ * Typing a request step that exactly one other arrow in the order already has swaps the two arrows' request steps
+ * (5 and 8 trade places, nothing else moves). Returns null when it isn't a plain swap.
+ */
+function swapRequests(doc: FlowDocument, c: ConnectorElement, k: SeqKey): { doc: FlowDocument; error?: string } | null {
+  if (!c.seq?.on || !c.seq.f || keyText(c.seq.f) === keyText(k)) return null;
+  const same = entriesOf(doc.elements).filter((e) => e.id !== c.id && keyText(e.key) === keyText(k));
+  if (same.length !== 1 || same[0].leg !== 'f') return null;
+  const other = doc.elements.find((e): e is ConnectorElement => e.id === same[0].id && e.type === 'connector');
+  if (!other?.seq?.f) return null;
+  const oldF = c.seq.f;
+  if (c.seq.b && cmpKey(c.seq.b, k) <= 0) return { doc, error: 'Swapping would put this arrow\'s response before its request.' };
+  if (other.seq.b && cmpKey(other.seq.b, oldF) <= 0) return { doc, error: 'Swapping would put the other arrow\'s response before its request.' };
+  const elements = doc.elements.map((e) => {
+    if (e.id === c.id && e.type === 'connector') return { ...e, seq: { ...e.seq!, f: k } };
+    if (e.id === other.id && e.type === 'connector') return { ...e, seq: { ...e.seq!, f: oldF } };
+    return e;
+  });
+  return { doc: { ...doc, elements } };
+}
+
 export function setStep(doc: FlowDocument, id: string, leg: 'f' | 'b', text: string): { doc: FlowDocument; error?: string } {
   const c = doc.elements.find((e): e is ConnectorElement => e.id === id && e.type === 'connector');
   if (!c) return { doc, error: 'That arrow is not on this page.' };
   if (leg === 'f' && !text.trim()) return { doc: setInOrder(doc, [id], false) };
   const k = text.trim() ? parseKey(text) : null;
   if (text.trim() && !k) return { doc, error: 'A step is a number like 4 or 8.1.' };
+  if (leg === 'f' && k) {
+    const swap = swapRequests(doc, c, k);
+    if (swap) return swap;
+  }
   let base = doc;
   if (leg === 'f') {
     base = setInOrder(doc, [id], true); // back in the order first (its old numbers return), then moved
