@@ -539,7 +539,7 @@ code { font-size: 12px; }
 /* Animation ▸ Show play order on arrows: F and B boxes over the canvas (overlay only; see ui/SequenceBoxes.tsx) */
 .seq-pills { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
 .seq-pill {
-  position: absolute; transform: translate(-50%, -100%); margin-top: -8px;
+  position: absolute; transform: translate(-50%, -50%);
   display: flex; gap: 2px; align-items: center; padding: 2px 4px;
   background: var(--panel); border: 1px solid var(--accent); border-radius: 999px;
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); pointer-events: auto; white-space: nowrap;

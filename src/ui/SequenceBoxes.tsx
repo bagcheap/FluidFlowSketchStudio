@@ -7,7 +7,7 @@ import { keyText } from '../model/playlist';
 import { resolveConnectorAnim } from '../engine/animation';
 import { connectorPath, pointAt } from '../engine/connectors';
 import { makeLookup } from '../engine/render';
-import { connectorLabelBox, isLifeline } from '../editor/hitTest';
+import { isLifeline } from '../editor/hitTest';
 import { SEQ_BOX_MIN_ZOOM, setArrowStep } from '../store/commands';
 import { useDoc } from '../store/docStore';
 import { useUI } from '../store/uiStore';
@@ -61,10 +61,9 @@ export function SequenceBoxes() {
     if (r.mode === 'none' && !c.seq) continue; // a still arrow outside the order has nothing to show
     const arrow = c; // (a connector)
     const roundTrip = r.direction === 'roundTrip' || !!arrow.seq?.b;
-    // above the arrow's label when it has one, else above its middle
-    const lb = connectorLabelBox(doc, arrow);
+    // centred on the arrow's line at its middle, so the pill sits on the arrow (the label stays where it is)
     const path = connectorPath(arrow, makeLookup(doc, null));
-    const at = lb ? { x: lb.x + lb.w / 2, y: lb.y } : pointAt(path, path.length * 0.5).pt;
+    const at = pointAt(path, path.length * 0.5).pt;
     const p = toScreen(at);
     const name = arrow.ref ?? arrow.id;
     pills.push(
