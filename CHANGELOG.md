@@ -4,7 +4,7 @@ All notable changes to FlowSketch Studio, newest first. The same list appears in
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Each version has up to three groups: **Added** for new features, **Changed** for changes to existing behaviour, and **Fixed** for bug fixes.
 
-## [Unreleased]
+## [0.2.0] - 2026-11-30
 
 ### Added
 - **Check animation** (Animation ▸ Check animation…) looks at the play order and the arrows' animation on the page and lists what is wrong: an arrow in the order whose animation is off, an arrow that plays before the arrow leading into it, animated arrows outside the order (they loop on their own), a label number that disagrees with the order, an empty step, and a loop that is too short or too long. Each problem has its own **Fix** button. **Fix all** closes empty steps and fits the loop to the play order, in one undo step; the other fixes change what plays or a label, so they stay one at a time. Claude can run the same check and fix problems itself.
