@@ -247,7 +247,6 @@ export function Canvas() {
     if (singleBox && !singleBox.locked) {
       if (singleBox.type !== 'container' && near(toWorld(singleBox, STILL, { x: singleBox.w / 2, y: -26 / view.zoom }))) return { kind: 'rotate' }; // containers stay upright
       for (const [h, fx, fy] of HANDLES) {
-        if (singleBox.type === 'text' && h !== 'e' && h !== 'w') continue; // a text box resizes by its width only
         if (near(toWorld(singleBox, STILL, { x: fx * singleBox.w, y: fy * singleBox.h }))) return { kind: 'resize', handle: h };
       }
     }
@@ -780,7 +779,7 @@ export function Canvas() {
       }
       case 'resize': {
         const keep = e.shiftKey || it.orig.type === 'image' && !e.altKey;
-        let res = resizeBox(it.orig, it.handle, p, keep);
+        let res = resizeBox(it.orig, it.handle, p, keep, 8 / u.view.zoom);
         // same size as a neighbour (unrotated shapes, icons and pictures; not when keeping proportions)
         let marks: GapMark[] | undefined;
         if (!keep && u.prefs.smartGuides && it.orig.rotation % 360 === 0 && res.type !== 'text' && res.type !== 'freehand' && res.type !== 'container') {
@@ -1176,7 +1175,6 @@ export function Canvas() {
         overlayEls.push(<circle key="rot" cx={rp.x} cy={rp.y} r={hs * 0.6} fill="var(--panel)" stroke={accent} strokeWidth={1.5 / z} />);
       }
       for (const [h, fx, fy] of HANDLES) {
-        if (singleBox.type === 'text' && h !== 'e' && h !== 'w') continue; // a text box resizes by its width only
         const p = toWorld(singleBox, STILL, { x: fx * singleBox.w, y: fy * singleBox.h });
         overlayEls.push(<rect key={h} x={p.x - hs / 2} y={p.y - hs / 2} width={hs} height={hs} rx={2 / z} fill="var(--panel)" stroke={accent} strokeWidth={1.5 / z} transform={`rotate(${singleBox.rotation} ${p.x} ${p.y})`} />);
       }
@@ -1395,7 +1393,7 @@ function sizePeers(doc: FlowDocument, exclude: string[]): BoxElement[] {
   return doc.elements.filter((o): o is BoxElement => (o.type === 'shape' || o.type === 'icon' || o.type === 'image') && !exclude.includes(o.id) && o.rotation % 360 === 0);
 }
 
-function resizeBox(o: BoxElement, h: Handle, p: Point, keepRatio: boolean): BoxElement {
+function resizeBox(o: BoxElement, h: Handle, p: Point, keepRatio: boolean, snapTol = 0): BoxElement {
   const l = toLocal(o, STILL, p);
   let x0 = 0, y0 = 0, x1 = o.w, y1 = o.h;
   if (h.includes('w')) x0 = l.x; if (h.includes('e')) x1 = l.x;
@@ -1410,17 +1408,17 @@ function resizeBox(o: BoxElement, h: Handle, p: Point, keepRatio: boolean): BoxE
   w = Math.max(4, w); hh = Math.max(4, hh);
   const lc = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
   const wc = toWorld(o, STILL, lc);
-  let res: BoxElement = { ...o, w, h: hh, x: wc.x - w / 2, y: wc.y - hh / 2 };
   if (o.type === 'text') {
-    // text keeps its height = content; scale font on corner drags
-    if (h.length === 2) {
-      const s = w / Math.max(1, o.w);
-      res = { ...res, textStyle: { ...o.textStyle, fontSize: Math.max(6, Math.round(o.textStyle.fontSize * s * 10) / 10) } } as BoxElement;
-    }
-    res = fitTextHeight(res) as BoxElement; // the width is the one the user drags; only the height follows the text
-    if (h.length === 1) res = { ...res, w } as BoxElement;
+    // a text box: its height can't go below its text, and snaps to the text's own height when close to it. Dragging
+    // only a side (e or w) makes the height follow the text. The edge opposite the handle stays where it is.
+    const fit = (fitTextHeight({ ...o, w, h: 0 } as BoxElement)).h;
+    const horizontalOnly = h === 'e' || h === 'w';
+    const finalH = horizontalOnly ? fit : Math.abs(hh - fit) <= snapTol ? fit : Math.max(fit, hh);
+    const top = h.includes('n') ? y1 - finalH : y0;
+    const wc2 = toWorld(o, STILL, { x: (x0 + x1) / 2, y: top + finalH / 2 });
+    return { ...o, w, h: finalH, x: wc2.x - w / 2, y: wc2.y - finalH / 2 };
   }
-  return res;
+  return { ...o, w, h: hh, x: wc.x - w / 2, y: wc.y - hh / 2 };
 }
 
 const gridTiles = new Map<string, HTMLCanvasElement>();

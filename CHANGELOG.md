@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Changed
+- **Text boxes resize in height and width.** Every handle works: the top and bottom handles change the height, the side handles the width, and the corners both. A height snaps to the text's own height when it's close to it, and a text box can't be shorter than its text. Corner drags no longer change the font size.
 - **Swap two arrows' steps by typing.** Typing a request step that exactly one other arrow in the play order already uses swaps the two arrows' steps (5 and 8 trade places, nothing else moves). Typing into an empty step, or a step several arrows share, works as before.
 
 ### Fixed
