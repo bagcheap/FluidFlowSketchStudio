@@ -538,8 +538,26 @@ export function setArrowStep(id: string, leg: 'f' | 'b', text: string): boolean 
   return true;
 }
 
-/** Animation ▸ Show play order on arrows: the F and B boxes on the canvas (a view aid: nothing is saved). */
-export function toggleSequenceBoxes() { U().setSeqBoxes(!U().seqBoxes); }
+/** The F/B boxes are drawn only at or above this zoom (they would crowd each other when zoomed out). */
+export const SEQ_BOX_MIN_ZOOM = 0.6;
+/** Turning the boxes on zooms to at least this, centred on the selection (or the page when nothing is selected). */
+const SEQ_BOX_OPEN_ZOOM = 0.8;
+
+/**
+ * Animation ▸ Show play order on arrows: the F and B boxes on the canvas (a view aid: nothing is saved). Turning them on
+ * zooms in so they show, centred on the selection, or on the page's content when nothing is selected.
+ */
+export function toggleSequenceBoxes() {
+  const on = !U().seqBoxes;
+  U().setSeqBoxes(on);
+  if (!on) return;
+  const doc = D().doc, sel = U().selection;
+  const b = (sel.length && selectionBounds(doc, sel)) || contentBounds(doc);
+  if (!b || !stage.w || !stage.h) return;
+  const z = Math.max(U().view.zoom, SEQ_BOX_OPEN_ZOOM);
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+  U().setView({ zoom: z, x: cx - stage.w / (2 * z), y: cy - stage.h / (2 * z) });
+}
 
 /** Give a round trip its response step (the first step after the request that nothing uses). One undo step. */
 export function addResponseStep(id: string) {

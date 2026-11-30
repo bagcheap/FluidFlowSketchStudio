@@ -8,7 +8,7 @@ import { resolveConnectorAnim } from '../engine/animation';
 import { connectorPath, pointAt } from '../engine/connectors';
 import { makeLookup } from '../engine/render';
 import { connectorLabelBox, isLifeline } from '../editor/hitTest';
-import { setArrowStep } from '../store/commands';
+import { SEQ_BOX_MIN_ZOOM, setArrowStep } from '../store/commands';
 import { useDoc } from '../store/docStore';
 import { useUI } from '../store/uiStore';
 
@@ -49,7 +49,7 @@ export function SequenceBoxes() {
   const draft = useUI((s) => s.draft);
   const playOrderMode = useUI((s) => s.playOrderMode);
   const doc = useDoc((s) => s.doc);
-  if (!on || presentation || draft || playOrderMode) return null;
+  if (!on || presentation || draft || playOrderMode || view.zoom < SEQ_BOX_MIN_ZOOM) return null; // too small to read when zoomed out
   const z = view.zoom;
   const toScreen = (p: Point): Point => ({ x: (p.x - view.x) * z, y: (p.y - view.y) * z });
   const pills: JSX.Element[] = [];

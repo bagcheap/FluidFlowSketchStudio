@@ -1570,6 +1570,13 @@ def main():
             page.get_by_role('menuitem', name='Animation').click()
             page.get_by_role('menuitemcheckbox', name='Show play order on arrows').click(); page.wait_for_timeout(120)
             assert page.locator('.seq-pill').count() == 2, page.locator('.seq-pill').count()
+            # turning them on zooms in so they show (centred on the page: nothing is selected here)
+            assert app.ui()['view']['zoom'] >= 0.6, app.ui()['view']
+            # zoomed out, the boxes are hidden: they would crowd each other
+            app.js('(z) => { const u = window.__flowsketch.ui().view; window.__flowsketch.setView({x: u.x, y: u.y, zoom: z}) }', 0.3); page.wait_for_timeout(120)
+            assert page.locator('.seq-pill').count() == 0, page.locator('.seq-pill').count()
+            app.js('(z) => { const u = window.__flowsketch.ui().view; window.__flowsketch.setView({x: u.x, y: u.y, zoom: z}) }', 0.8); page.wait_for_timeout(120)
+            assert page.locator('.seq-pill').count() == 2, page.locator('.seq-pill').count()
             assert page.get_by_label(f"Response step of {refs['answer']}").count() == 1  # a round trip has a B box
             # hovering an arrow now shows its note (none here), not the F/B text: the boxes already show the steps
             ends = app.js('(id) => window.__flowsketch.connectorEnds(id)', [e['id'] for e in app.els('connector') if e.get('text') == 'ask'][0])
