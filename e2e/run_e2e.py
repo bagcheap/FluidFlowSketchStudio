@@ -1552,6 +1552,57 @@ def main():
             app.js('(v) => window.__flowsketch.setView(v)', v)
         tcheatsheet()
 
+        @test('Show play order on arrows: an F box on each animated arrow, B on round trips; typing sets the step, Esc puts it back, a bad step is refused; one undo')
+        def tpills():
+            app.key('Escape')
+            v = app.ui()['view']
+            h0 = app.js('() => window.__flowsketch.history()')['past']
+            page.get_by_role('button', name='Add page').click(); page.wait_for_timeout(100)
+            app.js('() => window.__flowsketch.setView({x: 45000, y: 40000, zoom: 1})')
+            page.get_by_role('menuitem', name='Insert').click()
+            page.get_by_role('menuitem', name='Diagram from text (Mermaid)…').click()
+            page.get_by_label('Flowchart text').fill('flowchart LR\n  A -->|ask| B\n  B <-->|answer| C')
+            page.get_by_test_id('mermaid-insert').click(); page.wait_for_timeout(150)
+            app.key('Escape'); app.key('Escape')
+            refs = {e['text']: e['ref'] for e in app.els('connector') if e.get('text')}
+            assert len(refs) == 2 and all(refs.values()), refs
+            assert page.locator('.seq-pill').count() == 0
+            page.get_by_role('menuitem', name='Animation').click()
+            page.get_by_role('menuitemcheckbox', name='Show play order on arrows').click(); page.wait_for_timeout(120)
+            assert page.locator('.seq-pill').count() == 2, page.locator('.seq-pill').count()
+            assert page.get_by_label(f"Response step of {refs['answer']}").count() == 1  # a round trip has a B box
+            # hovering an arrow now shows its note (none here), not the F/B text: the boxes already show the steps
+            ends = app.js('(id) => window.__flowsketch.connectorEnds(id)', [e['id'] for e in app.els('connector') if e.get('text') == 'ask'][0])
+            hx, hy = app.pt((ends['s']['x'] + ends['e']['x']) / 2, (ends['s']['y'] + ends['e']['y']) / 2)
+            page.mouse.move(hx, hy + 2); page.wait_for_timeout(150)
+            assert page.locator('svg.stage-overlay text', has_text='F: ').count() == 0, page.locator('svg.stage-overlay').inner_text()
+            assert page.get_by_label(f"Response step of {refs['ask']}").count() == 0    # a one-way arrow has only F
+            def seq_of(text):
+                return [e for e in app.els('connector') if e.get('text') == text][0].get('seq')
+            # type a request step: Enter commits it
+            req = page.get_by_label(f"Request step of {refs['ask']}")
+            req.fill('3'); req.press('Enter'); page.wait_for_timeout(120)
+            assert seq_of('ask')['f'] == [3] and seq_of('ask')['on'], seq_of('ask')
+            # the answer: request 2, response 4 (both boxes)
+            page.get_by_label(f"Request step of {refs['answer']}").fill('2'); page.get_by_label(f"Request step of {refs['answer']}").press('Enter'); page.wait_for_timeout(120)
+            resp = page.get_by_label(f"Response step of {refs['answer']}")
+            resp.fill('4'); resp.press('Enter'); page.wait_for_timeout(120)
+            assert seq_of('answer')['f'] == [2] and seq_of('answer')['b'] == [4], seq_of('answer')
+            # Esc puts the stored step back and commits nothing
+            resp.fill('9'); resp.press('Escape'); page.wait_for_timeout(120)
+            assert resp.input_value() == '4' and seq_of('answer')['b'] == [4], (resp.input_value(), seq_of('answer'))
+            # a response before its request is refused: the box shows the stored step again
+            resp.fill('1'); resp.press('Enter'); page.wait_for_timeout(150)
+            assert resp.input_value() == '4' and seq_of('answer')['b'] == [4], (resp.input_value(), seq_of('answer'))
+            # turned off from the menu, the boxes go
+            page.get_by_role('menuitem', name='Animation').click()
+            page.get_by_role('menuitemcheckbox', name='Show play order on arrows').click(); page.wait_for_timeout(120)
+            assert page.locator('.seq-pill').count() == 0
+            page.screenshot(path=f'{OUT}/seq-pills.png')
+            while app.js('() => window.__flowsketch.history()')['past'] > h0: app.key('Control+z')
+            app.js('(v) => window.__flowsketch.setView(v)', v)
+        tpills()
+
         @test('Review panel: lists likely mistakes as you edit; click selects; hide; page snapshot for the AI tools')
         def treview():
             app.key('Escape')

@@ -16,6 +16,7 @@ import { routeArrowsAround, spreadEnds } from '../layout/routeArrows';
 import { STILL } from '../engine/animation';
 import { toLocal, toWorld } from '../engine/connectors';
 import { boxAt, connectorLabelBox, hitTest, isLifeline, lifelineAt, nearestPort, portAnchors, portPositions } from './hitTest';
+import { SequenceBoxes } from '../ui/SequenceBoxes';
 import { addConnectedCopy, canQuickConnect, handleLocal, QUICK_SHAPES, SIDES, type Side } from '../store/quickConnect';
 import { activeLevel, addBar, addFrameBehind, addParticipant, addSelfMessage, asMessage, columnAt, extendLifelines, makeBar, makeFrame, messageEnd, MIN_BAR, nextBarLevel, onLifeline } from '../store/sequence';
 import { ShapeIcon } from '../ui/ShapeIcon';
@@ -98,6 +99,7 @@ export function Canvas() {
   const view = useUI((s) => s.view);
   const editingId = useUI((s) => s.editingId);
   const playOrderMode = useUI((s) => s.playOrderMode);
+  const seqBoxes = useUI((s) => s.seqBoxes);
   const presentation = useUI((s) => s.presentation);
   const playing = useUI((s) => s.playing);
   const find = useUI((s) => s.find);
@@ -1253,19 +1255,33 @@ export function Canvas() {
         );
       }
     }
-    // the arrow under the pointer: its place in the play order (F, B), shown beside its middle
+    // the arrow under the pointer: its place in the play order (F, B) beside its middle; with the F/B boxes on, its note
+    // instead (the boxes already show the steps), below the arrow so it doesn't cover them
     const hoverArrow = overlay.arrow && !playOrderMode ? getElement(doc, overlay.arrow) : undefined;
     if (hoverArrow?.type === 'connector') {
       const path = connectorPath(hoverArrow, makeLookup(doc, null));
       const { pt } = pointAt(path, path.length * 0.5);
-      const note = orderNote(hoverArrow);
-      const w = (note.length * 6.6 + 18) / z, h = 22 / z, cy = pt.y - 22 / z;
-      overlayEls.push(
-        <g key="arrow-note" pointerEvents="none">
-          <rect x={pt.x - w / 2} y={cy - h / 2} width={w} height={h} rx={h / 2} fill="var(--panel)" stroke={accent} strokeWidth={1 / z} />
-          <text x={pt.x} y={cy} fill={accent} fontSize={12 / z} fontWeight={600} textAnchor="middle" dominantBaseline="central" fontFamily="Inter, system-ui, sans-serif">{note}</text>
-        </g>,
-      );
+      if (seqBoxes) {
+        const lines = (hoverArrow.note ?? '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 6).map((l) => (l.length > 60 ? `${l.slice(0, 59)}…` : l));
+        if (lines.length) {
+          const lh = 16 / z, w = (Math.max(...lines.map((l) => l.length)) * 6.6 + 18) / z, top = pt.y + 18 / z, h = lines.length * lh + 10 / z;
+          overlayEls.push(
+            <g key="arrow-note" pointerEvents="none">
+              <rect x={pt.x - w / 2} y={top} width={w} height={h} rx={6 / z} fill="var(--panel)" stroke={accent} strokeWidth={1 / z} />
+              {lines.map((l, i) => <text key={i} x={pt.x} y={top + 5 / z + lh * (i + 0.5)} fill="var(--fg)" fontSize={12 / z} textAnchor="middle" dominantBaseline="central" fontFamily="Inter, system-ui, sans-serif">{l}</text>)}
+            </g>,
+          );
+        }
+      } else {
+        const note = orderNote(hoverArrow);
+        const w = (note.length * 6.6 + 18) / z, h = 22 / z, cy = pt.y - 22 / z;
+        overlayEls.push(
+          <g key="arrow-note" pointerEvents="none">
+            <rect x={pt.x - w / 2} y={cy - h / 2} width={w} height={h} rx={h / 2} fill="var(--panel)" stroke={accent} strokeWidth={1 / z} />
+            <text x={pt.x} y={cy} fill={accent} fontSize={12 / z} fontWeight={600} textAnchor="middle" dominantBaseline="central" fontFamily="Inter, system-ui, sans-serif">{note}</text>
+          </g>,
+        );
+      }
     }
     overlay.spacing?.forEach((g, i) => {
       // a measurement: the gap with a short tick at each end and its size, in pink like the alignment guides
@@ -1317,6 +1333,7 @@ export function Canvas() {
           <button className="btn small primary" onClick={endPlayOrder}>Done</button>
         </div>
       )}
+      <SequenceBoxes />
       {qcPop && !editingId && !presentation && (() => {
         const src = getElement(doc, qcPop.id);
         if (!canQuickConnect(src)) return null;

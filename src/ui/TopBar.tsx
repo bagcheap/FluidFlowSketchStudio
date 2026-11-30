@@ -142,6 +142,7 @@ export function TopBar() {
       { label: 'Check animation…', note: 'find and fix problems', run: cmd.openAnimCheck },
       { label: 'Set play order…', note: 'click arrows in turn', run: cmd.startPlayOrder },
       { label: 'Import play order from a sheet…', note: 'CSV, matched by arrow reference', run: () => void cmd.importCheatsheet() },
+      { label: 'Show play order on arrows', note: 'F and B boxes you can type into', checked: ui.seqBoxes, run: cmd.toggleSequenceBoxes },
       { label: 'Play messages in order', note: 'one after another', run: cmd.playMessagesInOrder },
       { label: 'Play arrows together', run: cmd.playArrowsTogether },
       { label: 'Step captions', note: 'labels as subtitles', checked: !!a.captions, run: anim({ captions: !a.captions }) },

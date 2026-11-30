@@ -538,6 +538,9 @@ export function setArrowStep(id: string, leg: 'f' | 'b', text: string): boolean 
   return true;
 }
 
+/** Animation ▸ Show play order on arrows: the F and B boxes on the canvas (a view aid: nothing is saved). */
+export function toggleSequenceBoxes() { U().setSeqBoxes(!U().seqBoxes); }
+
 /** Give a round trip its response step (the first step after the request that nothing uses). One undo step. */
 export function addResponseStep(id: string) {
   const r = seq.addResponse(D().doc, id);

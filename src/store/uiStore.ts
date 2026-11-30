@@ -125,6 +125,8 @@ interface UIState {
   welcomeDismissed: boolean;
   contextMenu: { x: number; y: number; pageId?: string } | null; // right-click menu position (screen px); pageId: a page tab's menu
   playOrderMode: boolean; // "Set play order": clicking arrows numbers them
+  /** Animation ▸ Show play order on arrows: an F (and B) box on each arrow, typed into to set its steps (session only) */
+  seqBoxes: boolean;
   /** Find and replace bar (⌘F): null when closed. `index` is the current match (-1: none yet, Enter goes to the first). */
   find: FindState | null;
   review: boolean; // the Review panel (lint) is open
@@ -168,6 +170,7 @@ interface UIActions {
   setMenuOpen(m: string | null): void;
   setContextMenu(at: { x: number; y: number; pageId?: string } | null): void;
   setPlayOrderMode(on: boolean): void;
+  setSeqBoxes(on: boolean): void;
   /** In-app confirmation (native confirm() is unavailable in sandboxed hosts). */
   ask(message: string, ok?: string): Promise<boolean>;
   /** In-app question with a third choice (e.g. Save / Don't save / Cancel): resolves 'ok', 'alt' or 'cancel'. */
@@ -201,6 +204,7 @@ export const useUI = create<UIState & UIActions>((set, get) => ({
   welcomeDismissed: false,
   contextMenu: null,
   playOrderMode: false,
+  seqBoxes: false,
   find: null,
   review: false,
   aiReview: null,
@@ -259,6 +263,7 @@ export const useUI = create<UIState & UIActions>((set, get) => ({
   setMenuOpen(m) { set({ menuOpen: m }); },
   setContextMenu(at) { set({ contextMenu: at, menuOpen: null }); },
   setPlayOrderMode(on) { set({ playOrderMode: on }); },
+  setSeqBoxes(on) { set({ seqBoxes: on }); },
   setReview(open) { set({ review: open }); },
   setAiReview(r) { set({ aiReview: r }); },
   setAgent(open, seed, fixing, fromReview, mode) { set({ agentOpen: open, agentSeed: seed ?? '', agentFixing: open ? fixing ?? [] : [], agentFromReview: open ? !!fromReview : false, agentMode: open ? mode ?? 'edit' : 'edit', ...(open ? {} : { draft: null }) }); },

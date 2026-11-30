@@ -535,3 +535,22 @@ code { font-size: 12px; }
 .anim-msg { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .anim-actions { display: flex; gap: 6px; flex: none; flex-wrap: wrap; }
 @media (max-width: 560px) { .anim-issue { flex-direction: column; align-items: stretch; } }
+
+/* Animation ▸ Show play order on arrows: F and B boxes over the canvas (overlay only; see ui/SequenceBoxes.tsx) */
+.seq-pills { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.seq-pill {
+  position: absolute; transform: translate(-50%, -100%); margin-top: -8px;
+  display: flex; gap: 2px; align-items: center; padding: 2px 4px;
+  background: var(--panel); border: 1px solid var(--accent); border-radius: 999px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); pointer-events: auto; white-space: nowrap;
+  font: 600 12px/1 Inter, system-ui, sans-serif;
+}
+.seq-pill-field { display: inline-flex; align-items: center; gap: 2px; }
+.seq-pill-field span { color: var(--accent); font-weight: 700; padding-left: 4px; }
+.seq-pill-field input {
+  width: 3.4em; border: 0; border-radius: 999px; background: transparent; color: inherit;
+  font: inherit; text-align: center; padding: 3px 2px; outline: none;
+}
+.seq-pill-field input::placeholder { color: var(--muted, #868e96); font-weight: 400; }
+.seq-pill-field input:focus { background: var(--accent-soft); }
+.seq-pill-field input:disabled { opacity: 0.5; }
