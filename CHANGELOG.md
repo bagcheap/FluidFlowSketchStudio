@@ -7,7 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
-- **Fit to page.** Arrange ▸ Auto-layout diagram now has Fit to landscape (16:9), Fit to portrait (9:16) and Fit to square (1:1). The diagram is folded into bands so it comes out close to that shape, with the start of the flow at the top or left.
+- **Fit to page.** Arrange ▸ Auto-layout diagram now has Fit to landscape (16:9), Fit to portrait (9:16) and Fit to square (1:1). The diagram is folded into bands so it comes out close to that shape, with the start of the flow at the top or left. A container's contents are folded too, where that leaves fewer crossing arrows.
 
 ### Fixed
 - **Auto-layout routes arrows around container titles**, so no arrow runs through a container's title.

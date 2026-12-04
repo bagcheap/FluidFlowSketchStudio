@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DECLUTTER_GAPS, layered, layeredWithRanks, type LayoutBox, type LayoutEdge } from '../src/layout/layered';
 import { bandLayout, fitLayout, type FitTarget } from '../src/layout/fit';
+import { segmentsCross } from '../src/layout/autoLayout';
 
 const box = (id: string, w = 120, h = 60): LayoutBox => ({ id, w, h });
 const chain = (n: number): { boxes: LayoutBox[]; edges: LayoutEdge[] } => ({
@@ -92,5 +93,17 @@ describe('fit to page', () => {
     const lay = layeredWithRanks(boxes, edges, 'TB');
     const p = bandLayout(lay, boxes, 'TB', 3).pos;
     expect(p.get('n3')!.y + 60).toBeCloseTo(p.get('n4')!.y + 60, 6);
+  });
+});
+
+describe('the crossing check for containers', () => {
+  const P = (x: number, y: number) => ({ x, y });
+  it('two segments that cross do', () => {
+    expect(segmentsCross(P(0, 0), P(10, 10), P(0, 10), P(10, 0))).toBe(true);
+  });
+  it('segments that meet at an end, or run apart, do not', () => {
+    expect(segmentsCross(P(0, 0), P(10, 0), P(10, 0), P(10, 10))).toBe(false); // share an end
+    expect(segmentsCross(P(0, 0), P(10, 0), P(0, 5), P(10, 5))).toBe(false); // parallel
+    expect(segmentsCross(P(0, 0), P(4, 4), P(6, 0), P(10, 4))).toBe(false); // would cross if extended
   });
 });
