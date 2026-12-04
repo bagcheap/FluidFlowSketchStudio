@@ -4,6 +4,11 @@ All notable changes to FlowSketch Studio, newest first. The same list appears in
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Each version has up to three groups: **Added** for new features, **Changed** for changes to existing behaviour, and **Fixed** for bug fixes.
 
+## [Unreleased]
+
+### Fixed
+- **Auto-layout no longer distorts arrows.** After Arrange ▸ Auto-layout, the arrows that touch the moved shapes are routed again around them, instead of keeping their old bends and running across the diagram. Arrow labels move to clear spots. Locked arrows keep their bends.
+
 ## [0.2.4] - 2026-12-04
 
 ### Changed

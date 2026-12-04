@@ -6,6 +6,8 @@ import { elementBounds } from '../engine/render';
 import { containerHeader } from '../engine/render';
 import { CONTAINER_PAD, fitToContents, moveElements, parentOf, withMembers } from '../store/containers';
 import { layered, type LayoutDir, type LayoutOptions } from './layered';
+import { routeArrowsAround } from './routeArrows';
+import { placeLabels } from './labels';
 
 /** Elements auto-layout moves: shapes, icons, pictures and containers (not text, pen strokes, arrows or locked items). */
 export const canLayout = (e: DiagramElement | undefined): boolean =>
@@ -63,5 +65,14 @@ export function autoLayout(doc: FlowDocument, dir: LayoutDir, ids?: string[], di
   };
 
   arrange(tops, dir, null);
-  return out;
+
+  // the arrows that touch what moved were drawn for the old places: their saved waypoints would now pull them across
+  // the diagram. Those waypoints are cleared, and the elbow arrows are routed again around the shapes (as on import).
+  const touched = new Set(out.elements.filter((e) => e.type === 'connector' && !e.bar && !e.locked
+    && (scope.has(e.start.elementId ?? '') || scope.has(e.end.elementId ?? ''))).map((e) => e.id));
+  if (!touched.size) return out;
+  const elbows = [...touched].filter((id) => out.elements.find((e) => e.id === id && e.type === 'connector' && e.routing === 'elbow'));
+  out = { ...out, elements: out.elements.map((e) => (touched.has(e.id) && e.type === 'connector' ? { ...e, bends: [] } : e)) };
+  if (elbows.length) out = routeArrowsAround(out, elbows).doc;
+  return placeLabels(out, [...touched]).doc; // labels move to clear spots beside their new routes
 }
