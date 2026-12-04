@@ -47,3 +47,20 @@ describe('typing a step another arrow has swaps the two', () => {
     expect(r.doc).toBe(d);
   });
 });
+
+describe('response steps swap the same way as request steps', () => {
+  it('typing a response another arrow has swaps the two responses', () => {
+    const d = arrows({ x: { f: [2], b: [4] }, y: { f: [1], b: [3] } });
+    const r = setStep(d, idOf(d, 'x'), 'b', '3');
+    expect(r.error).toBeUndefined();
+    expect(seqOf(r.doc, 'x')).toMatchObject({ f: [2], b: [3] });
+    expect(seqOf(r.doc, 'y')).toMatchObject({ f: [1], b: [4] });
+  });
+
+  it('refused when the other arrow would get a response before its request', () => {
+    const d = arrows({ x: { f: [2], b: [4] }, y: { f: [5], b: [6] } });
+    const r = setStep(d, idOf(d, 'x'), 'b', '6');
+    expect(r.error).toMatch(/response before its request/);
+    expect(r.doc).toBe(d);
+  });
+});

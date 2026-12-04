@@ -537,21 +537,26 @@ export function setInOrder(doc: FlowDocument, ids: string[], on: boolean): FlowD
  * the arrow out of the order. Moves the other steps to make room, or closes the gap left behind. `error` says why not.
  */
 /**
- * Typing a request step that exactly one other arrow in the order already has swaps the two arrows' request steps
- * (5 and 8 trade places, nothing else moves). Returns null when it isn't a plain swap.
+ * Typing a step (request or response) that exactly one other arrow in the order already has on the same leg swaps the
+ * two arrows' steps on that leg (5 and 8 trade places, nothing else moves). Returns null when it isn't a plain swap.
  */
-function swapRequests(doc: FlowDocument, c: ConnectorElement, k: SeqKey): { doc: FlowDocument; error?: string } | null {
-  if (!c.seq?.on || !c.seq.f || keyText(c.seq.f) === keyText(k)) return null;
-  const same = entriesOf(doc.elements).filter((e) => e.id !== c.id && keyText(e.key) === keyText(k));
-  if (same.length !== 1 || same[0].leg !== 'f') return null;
+function swapSteps(doc: FlowDocument, c: ConnectorElement, leg: 'f' | 'b', k: SeqKey): { doc: FlowDocument; error?: string } | null {
+  const cur = c.seq?.[leg];
+  if (!c.seq?.on || !c.seq.f || !cur || keyText(cur) === keyText(k)) return null;
+  const same = entriesOf(doc.elements).filter((e) => e.id !== c.id && e.leg === leg && keyText(e.key) === keyText(k));
+  if (same.length !== 1) return null;
   const other = doc.elements.find((e): e is ConnectorElement => e.id === same[0].id && e.type === 'connector');
-  if (!other?.seq?.f) return null;
-  const oldF = c.seq.f;
-  if (c.seq.b && cmpKey(c.seq.b, k) <= 0) return { doc, error: 'Swapping would put this arrow\'s response before its request.' };
-  if (other.seq.b && cmpKey(other.seq.b, oldF) <= 0) return { doc, error: 'Swapping would put the other arrow\'s response before its request.' };
+  if (!other?.seq?.f || !other.seq[leg]) return null;
+  if (leg === 'f') {
+    if (c.seq.b && cmpKey(c.seq.b, k) <= 0) return { doc, error: 'Swapping would put this arrow\'s response before its request.' };
+    if (other.seq.b && cmpKey(other.seq.b, cur) <= 0) return { doc, error: 'Swapping would put the other arrow\'s response before its request.' };
+  } else {
+    if (cmpKey(k, c.seq.f) <= 0) return { doc, error: 'A response comes after its request.' };
+    if (cmpKey(cur, other.seq.f) <= 0) return { doc, error: 'Swapping would put the other arrow\'s response before its request.' };
+  }
   const elements = doc.elements.map((e) => {
-    if (e.id === c.id && e.type === 'connector') return { ...e, seq: { ...e.seq!, f: k } };
-    if (e.id === other.id && e.type === 'connector') return { ...e, seq: { ...e.seq!, f: oldF } };
+    if (e.id === c.id && e.type === 'connector') return { ...e, seq: { ...e.seq!, [leg]: k } };
+    if (e.id === other.id && e.type === 'connector') return { ...e, seq: { ...e.seq!, [leg]: cur } };
     return e;
   });
   return { doc: { ...doc, elements } };
@@ -563,8 +568,8 @@ export function setStep(doc: FlowDocument, id: string, leg: 'f' | 'b', text: str
   if (leg === 'f' && !text.trim()) return { doc: setInOrder(doc, [id], false) };
   const k = text.trim() ? parseKey(text) : null;
   if (text.trim() && !k) return { doc, error: 'A step is a number like 4 or 8.1.' };
-  if (leg === 'f' && k) {
-    const swap = swapRequests(doc, c, k);
+  if (k) {
+    const swap = swapSteps(doc, c, leg, k);
     if (swap) return swap;
   }
   let base = doc;

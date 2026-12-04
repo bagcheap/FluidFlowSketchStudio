@@ -26,6 +26,7 @@ export function TextEditor({ id, toScreen, onDone }: { id: string; toScreen: (p:
     if (!t) return;
     t.focus();
     if (seed.current !== null) { const at = keepRest ? seed.current.length : t.value.length; t.setSelectionRange(at, at); } // keep typing after the first letter
+    else if (el?.type === 'text') t.setSelectionRange(t.value.length, t.value.length); // a text box: caret at the end, to add to it
     else t.select();
   }, []);
   useLayoutEffect(() => { setLines(Math.max(1, text.split('\n').length)); }, [text]);
