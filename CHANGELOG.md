@@ -4,6 +4,11 @@ All notable changes to FlowSketch Studio, newest first. The same list appears in
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Each version has up to three groups: **Added** for new features, **Changed** for changes to existing behaviour, and **Fixed** for bug fixes.
 
+## [Unreleased]
+
+### Changed
+- **Play-order sheets import from other spreadsheets.** Animation ▸ Import play order from a sheet… now reads sheets saved with semicolons (Excel in many European languages) and tab-separated text copied out of a spreadsheet, as well as commas.
+
 ## [0.2.6] - 2026-12-04
 
 ### Added
