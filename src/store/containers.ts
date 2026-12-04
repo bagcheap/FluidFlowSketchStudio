@@ -187,3 +187,74 @@ export function removeContainer(doc: FlowDocument, id: string): FlowDocument {
     elements: doc.elements.filter((e) => e.id !== id).map((e) => (e.id === parent?.id && e.type === 'container' ? { ...e, members: [...e.members.filter((m) => m !== id), ...c.members] } : e)),
   };
 }
+
+/** The containers an element is inside, innermost first (its direct container, then the one holding that, and so on). */
+export function ancestorsOf(doc: FlowDocument, id: string): ContainerElement[] {
+  const out: ContainerElement[] = [];
+  for (let p = parentOf(doc, id); p && out.length < 100; p = parentOf(doc, p.id)) out.push(p);
+  return out;
+}
+
+const touches = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) =>
+  a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h;
+
+/**
+ * What the right-click menu can offer for one element (not a connector):
+ * - `add`: containers its box touches or lies in partly or fully, that it isn't already in. Where several such
+ *   containers are nested, only the topmost one is offered.
+ * - `remove`: the container it sits in directly, if any.
+ * Locked containers are not offered as targets.
+ */
+export function containerChoices(doc: FlowDocument, id: string): { add: ContainerElement[]; remove?: ContainerElement } {
+  const e = doc.elements.find((x) => x.id === id);
+  if (!e || e.type === 'connector') return { add: [] };
+  const remove = parentOf(doc, id);
+  const inside = new Set(withMembers(doc, [id])); // the element and what it holds: never a target
+  const holding = new Set(ancestorsOf(doc, id).map((c) => c.id));
+  const eb = elementBounds(doc, e);
+  const cands = doc.elements.filter((k): k is ContainerElement =>
+    isContainer(k) && !k.locked && !inside.has(k.id) && !holding.has(k.id) && touches(eb, elementBounds(doc, k)));
+  const add = cands.filter((c) => !cands.some((o) => o.id !== c.id && ancestorsOf(doc, c.id).some((a) => a.id === o.id)));
+  return { add, remove };
+}
+
+/** Make an element a direct member of a container (taking it out of the one it was in). The container grows to hold it. */
+export function addToContainer(doc: FlowDocument, id: string, containerId: string): FlowDocument {
+  const target = doc.elements.find((e) => e.id === containerId);
+  if (!isContainer(target) || target.id === id || parentOf(doc, id)?.id === containerId) return doc;
+  if (containerChoices(doc, id).add.every((c) => c.id !== containerId)) return doc;
+  const from = parentOf(doc, id);
+  const out: FlowDocument = {
+    ...doc,
+    elements: doc.elements.map((k) => {
+      if (!isContainer(k)) return k;
+      if (k.id === from?.id) return { ...k, members: k.members.filter((m) => m !== id) };
+      if (k.id === containerId) return { ...k, members: [...k.members, id] };
+      return k;
+    }),
+  };
+  return growContainers(keepBehindMembers(out));
+}
+
+/** Take an element out of the container it sits in directly. It stays inside the container around that one, if it is still in it. */
+export function removeFromContainer(doc: FlowDocument, id: string): FlowDocument {
+  const from = parentOf(doc, id);
+  if (!from) return doc;
+  const outer = parentOf(doc, from.id);
+  const e = doc.elements.find((x) => x.id === id);
+  let keep: string | undefined;
+  if (outer && e && e.type !== 'connector') {
+    const c = center(doc, e);
+    if (c.x >= outer.x && c.x <= outer.x + outer.w && c.y >= outer.y && c.y <= outer.y + outer.h) keep = outer.id;
+  }
+  const out: FlowDocument = {
+    ...doc,
+    elements: doc.elements.map((k) => {
+      if (!isContainer(k)) return k;
+      if (k.id === from.id) return { ...k, members: k.members.filter((m) => m !== id) };
+      if (k.id === keep) return { ...k, members: [...k.members, id] };
+      return k;
+    }),
+  };
+  return growContainers(keepBehindMembers(out));
+}

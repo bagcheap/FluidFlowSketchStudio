@@ -27,7 +27,7 @@ import { allPages, cleanNote, DocumentError, MAX_PAGES, parseDocument, sanitizeB
 import { layoutText } from '../engine/text';
 import { COMPARTMENTS, geometryFor, LABEL_BELOW, SHAPE_LABELS } from '../engine/shapes';
 import { loadIconSet } from '../icons/sets';
-import { fitToContents, isContainer, moveElements, removeContainer, updateMembership, withMembers, wrapInContainer } from './containers';
+import { addToContainer, fitToContents, isContainer, moveElements, parentOf, removeContainer, removeFromContainer, updateMembership, withMembers, wrapInContainer } from './containers';
 import { importFiles, slugName, useLibraries } from '../icons/libraries';
 import { addConnectedCopy, canQuickConnect, type Side } from './quickConnect';
 import { cycleKeyHeld } from '../ui/modifiers';
@@ -720,6 +720,28 @@ export function removeSelectedContainers() {
   const members = cs.flatMap((id) => (getElement(D().doc, id) as ContainerElement).members);
   D().commit((d) => cs.reduce((acc, id) => removeContainer(acc, id), d));
   U().select(members);
+}
+
+/** Right-click: put the selected element into a container it touches or lies in (see containerChoices). One undo step. */
+export function addSelectedToContainer(containerId: string) {
+  const id = U().selection[0];
+  if (!id || U().selection.length !== 1) return;
+  const doc = D().doc;
+  const next = addToContainer(doc, id, containerId);
+  if (next === doc) return;
+  D().commit((d) => addToContainer(d, id, containerId));
+  U().toast(`Added to ${itemName(next, getElement(next, containerId))}`, 'success');
+}
+
+/** Right-click: take the selected element out of the container it sits in. One undo step. */
+export function removeSelectedFromContainer() {
+  const id = U().selection[0];
+  if (!id || U().selection.length !== 1) return;
+  const doc = D().doc;
+  const from = parentOf(doc, id);
+  if (!from) return;
+  D().commit((d) => removeFromContainer(d, id));
+  U().toast(`Removed from ${itemName(doc, from)}`, 'success');
 }
 
 /** Resize the selected containers to fit their contents exactly. */

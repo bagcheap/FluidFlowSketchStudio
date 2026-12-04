@@ -4,9 +4,22 @@ import type { ConnectorElement } from '../model/types';
 import { useDoc } from '../store/docStore';
 import { useUI } from '../store/uiStore';
 import * as cmd from '../store/commands';
+import { itemName } from '../lint/lint';
+import { containerChoices } from '../store/containers';
 import { AUTO_LAYOUT_ITEMS, ItemList, matchSizeItems, SELECT_SIMILAR_ITEMS, type MenuItem } from './MenuBar';
 import { ALT, MOD, SHIFT } from './shortcuts';
 import { aiMenuItems } from './aiMenu';
+
+/** Add to / remove from a container, for one element: only what applies to it (see containerChoices). */
+function containerItems(id: string): MenuItem[] {
+  const doc = useDoc.getState().doc;
+  const { add, remove } = containerChoices(doc, id);
+  const items: MenuItem[] = [
+    ...add.map((c): MenuItem => ({ label: `Add to ${itemName(doc, c)}`, run: () => cmd.addSelectedToContainer(c.id) })),
+    ...(remove ? [{ label: `Remove from ${itemName(doc, remove)}`, run: cmd.removeSelectedFromContainer } as MenuItem] : []),
+  ];
+  return items.length ? [...items, { sep: true } as MenuItem] : [];
+}
 
 function selectionItems(): MenuItem[] {
   const doc = useDoc.getState().doc;
@@ -37,6 +50,7 @@ function selectionItems(): MenuItem[] {
       { label: 'Fit container to contents', run: cmd.fitSelectedContainers },
       { label: 'Remove container', note: 'keep contents', run: cmd.removeSelectedContainers },
     ] : []),
+    ...(one && one.type !== 'connector' && !one.locked ? containerItems(one.id) : []),
     { label: 'Group', shortcut: `${MOD}G`, run: cmd.groupSelection, disabled: els.length < 2 },
     { label: 'Ungroup', shortcut: `${MOD}${SHIFT}G`, run: cmd.ungroupSelection, disabled: !els.some((e) => e.groupIds.length) },
     { label: 'Order', sub: [
