@@ -4,7 +4,7 @@ All notable changes to FlowSketch Studio, newest first. The same list appears in
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Each version has up to three groups: **Added** for new features, **Changed** for changes to existing behaviour, and **Fixed** for bug fixes.
 
-## [Unreleased]
+## [0.2.1] - 2026-12-04
 
 ### Changed
 - **Text boxes resize in height and width.** Every handle works: the top and bottom handles change the height, the side handles the width, and the corners both. A height snaps to the text's own height when it's close to it, and a text box can't be shorter than its text. Corner drags no longer change the font size.
