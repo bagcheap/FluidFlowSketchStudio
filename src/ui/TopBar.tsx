@@ -108,6 +108,7 @@ export function TopBar() {
       { label: 'Distribute', sub: [{ label: 'Horizontally', run: () => cmd.distribute('h') }, { label: 'Vertically', run: () => cmd.distribute('v') }], disabled: sel.length < 3 },
       { label: 'Match size', sub: matchSizeItems(prefs.matchSizeKeepsProportions), disabled: sel.length < 2 },
       { label: sel.length >= 2 ? 'Auto-layout selection' : 'Auto-layout diagram', sub: AUTO_LAYOUT_ITEMS },
+      { label: 'Clean up layout', note: 'whole page, keeps the layout', run: cmd.cleanUpLayout, disabled: !doc.elements.length },
       { label: 'Route arrows around shapes', note: sel.length ? 'selected arrows' : 'all arrows', run: cmd.routeArrows },
       { label: 'Tidy arrow labels', note: sel.length ? 'selected arrows' : 'all arrows', run: cmd.tidyLabels },
       { label: 'Spread out', note: 'more room between everything', run: () => cmd.spreadOutPage() },

@@ -89,6 +89,7 @@ function canvasItems(): MenuItem[] {
     { label: 'Diagram from text…', run: () => ui.openDialog('mermaid') },
     { label: 'AI', sub: aiMenuItems() },
     { label: 'Auto-layout diagram', sub: AUTO_LAYOUT_ITEMS, disabled: !doc.elements.length },
+    { label: 'Clean up layout', note: 'keeps the layout', run: cmd.cleanUpLayout, disabled: !doc.elements.length },
     { label: 'Route arrows around shapes', run: cmd.routeArrows, disabled: !doc.elements.some((e) => e.type === 'connector') },
     { label: 'Spread out', note: 'more room', run: () => cmd.spreadOutPage(), disabled: !doc.elements.length },
     { label: 'Tidy arrow labels', run: cmd.tidyLabels, disabled: !doc.elements.some((e) => e.type === 'connector' && !!e.text.trim()) },

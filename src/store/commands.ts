@@ -16,6 +16,7 @@ import { cameraView, compartmentLayout, contentBounds, hasCamera, playSchedule }
 import { toAspect } from '../engine/camera';
 import { routeArrowsAround } from '../layout/routeArrows';
 import { placeLabels } from '../layout/labels';
+import { cleanUpLayout as cleanUp } from '../layout/cleanup';
 import { fileToAsset } from '../engine/images';
 import { downloadBlob, openDocumentFile, pickFile, resetFileHandle, restoreFileFor, safeFileName, saveDocumentFile, saveFileAs } from '../persistence/files';
 import { hasSavedReview, loadReview, rememberMermaid, saveReview } from '../persistence/storage';
@@ -613,6 +614,21 @@ export function tidyLabels() {
     if (!r.moved) { U().toast('The arrow labels are already clear'); return; }
     D().commit(() => r.doc);
     U().toast(`Moved ${r.moved} arrow label${r.moved === 1 ? '' : 's'} to clearer spots`, 'success');
+  });
+}
+
+/** Arrange ▸ Clean up layout: the whole page, without re-laying it out. Overlapping shapes move apart, arrows that run through shapes are routed around them, and arrow labels are tidied. One undo step. */
+export function cleanUpLayout() {
+  void whileBusy(() => {
+    const doc = D().doc;
+    const r = cleanUp(doc);
+    if (r.doc === doc) { U().toast('The layout is already clean'); return; }
+    D().commit(() => r.doc);
+    const parts: string[] = [];
+    if (r.separated) parts.push(`moved ${r.separated} shape${r.separated === 1 ? '' : 's'} apart`);
+    if (r.routed) parts.push(`routed ${r.routed} arrow${r.routed === 1 ? '' : 's'} around shapes`);
+    if (r.labelsMoved) parts.push(`moved ${r.labelsMoved} label${r.labelsMoved === 1 ? '' : 's'}`);
+    U().toast(`Cleaned up the layout: ${parts.join(', ')}. Undo takes it back.`, 'success');
   });
 }
 
