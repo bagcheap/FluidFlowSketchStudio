@@ -4,7 +4,7 @@ All notable changes to FlowSketch Studio, newest first. The same list appears in
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Each version has up to three groups: **Added** for new features, **Changed** for changes to existing behaviour, and **Fixed** for bug fixes.
 
-## [Unreleased]
+## [0.2.6] - 2026-12-04
 
 ### Added
 - **Add to or remove from a container.** Right-click an object to add it to a container its box touches or lies partly in (where containers are nested, only the topmost one is offered), or to remove it from the container it sits in. Adding grows the container to hold it, and the object stays where it is.
