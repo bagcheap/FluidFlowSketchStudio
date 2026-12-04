@@ -22,7 +22,8 @@ import { downloadBlob, openDocumentFile, pickFile, resetFileHandle, restoreFileF
 import { hasSavedReview, loadReview, rememberMermaid, saveReview } from '../persistence/storage';
 import { findMatches, replaceAll, replaceOne } from './find';
 import { toMermaid } from '../export/mermaidExport';
-import { applyCheatsheet, cheatsheetCsv, MAX_SHEET_CHARS, parseCheatsheet, sheetArrows } from '../export/cheatsheet';
+import { applyCheatsheet, cheatsheetCsv, cheatsheetTable, MAX_SHEET_CHARS, parseCheatsheet, parseSheetTable, sheetArrows, type SheetParse } from '../export/cheatsheet';
+import { MAX_XLSX_BYTES, readSheetXlsx, sheetXlsx, XLSX_MIME } from '../export/xlsx';
 import { allPages, cleanNote, DocumentError, MAX_PAGES, parseDocument, sanitizeBrief, serializeDocument, SHAPE_KINDS } from '../model/schema';
 import { layoutText } from '../engine/text';
 import { COMPARTMENTS, geometryFor, LABEL_BELOW, SHAPE_LABELS } from '../engine/shapes';
@@ -1288,24 +1289,35 @@ export async function exportMermaid(copy: boolean) {
 
 // ---- Play-order cheatsheet (CSV) -------------------------------------------------------------------------------------
 
-/** Export ▸ Play-order cheatsheet: this page's arrows as a CSV, one row each, matched later by their reference. */
-export function exportCheatsheet() {
+/** Export ▸ Play-order cheatsheet (CSV) or Play-order sheet (Excel): this page's arrows, one row each, matched later by their reference. */
+export function exportCheatsheet(format: 'csv' | 'xlsx' = 'csv') {
   const doc = D().doc;
   if (!sheetArrows(doc).length) { U().toast('No arrows on this page to list', 'error'); return; }
   const page = doc.pages.find((p) => p.id === doc.activePage)?.name || 'page';
-  downloadBlob(new Blob([cheatsheetCsv(doc)], { type: 'text/csv;charset=utf-8' }), safeFileName(`${doc.title || 'diagram'} - ${page} play order`, 'csv'));
+  const name = safeFileName(`${doc.title || 'diagram'} - ${page} play order`, format);
+  if (format === 'xlsx') downloadBlob(new Blob([sheetXlsx(cheatsheetTable(doc))], { type: XLSX_MIME }), name);
+  else downloadBlob(new Blob([cheatsheetCsv(doc)], { type: 'text/csv;charset=utf-8' }), name);
 }
 
 /**
- * Animation ▸ Import play order from a sheet: read a CSV exported from this page and set the request and response
- * steps it names, matched by arrow reference (labels are ignored). All or nothing: any problem leaves the diagram as it was.
+ * Animation ▸ Import play order from a sheet: read a CSV or Excel workbook exported from this page and set the request
+ * and response steps it names, matched by arrow reference (labels are ignored). All or nothing: any problem leaves the
+ * diagram as it was.
  */
 export async function importCheatsheet() {
   let file: File | null;
-  try { file = await pickFile('.csv,text/csv'); } catch { return; }
+  try { file = await pickFile(`.csv,.xlsx,text/csv,${XLSX_MIME}`); } catch { return; }
   if (!file) return;
-  if (file.size > MAX_SHEET_CHARS * 4) { U().toast('That file is too large to be a play-order sheet', 'error'); return; }
-  const parsed = parseCheatsheet(await file.text());
+  let parsed: SheetParse;
+  if (/\.xlsx$/i.test(file.name)) {
+    if (file.size > MAX_XLSX_BYTES) { U().toast('That workbook is too large to be a play-order sheet', 'error'); return; }
+    const read = readSheetXlsx(new Uint8Array(await file.arrayBuffer()));
+    if ('problem' in read) { U().toast(`Nothing changed. ${read.problem}`, 'error'); return; }
+    parsed = parseSheetTable(read.table);
+  } else {
+    if (file.size > MAX_SHEET_CHARS * 4) { U().toast('That file is too large to be a play-order sheet', 'error'); return; }
+    parsed = parseCheatsheet(await file.text());
+  }
   const check = applyCheatsheet(D().doc, parsed.rows); // against the page as it is now, after the read
   const problems = [...parsed.problems, ...check.problems];
   if (problems.length) {
