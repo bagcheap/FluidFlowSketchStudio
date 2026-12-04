@@ -21,6 +21,10 @@ export const AUTO_LAYOUT_ITEMS: MenuItem[] = [
   { label: 'Top to bottom', run: () => cmd.autoLayout('TB') },
   { label: 'Right to left', run: () => cmd.autoLayout('RL') },
   { label: 'Bottom to top', run: () => cmd.autoLayout('BT') },
+  { sep: true },
+  { label: 'Fit to landscape', note: '16:9', run: () => cmd.autoLayout('landscape') },
+  { label: 'Fit to portrait', note: '9:16', run: () => cmd.autoLayout('portrait') },
+  { label: 'Fit to square', note: '1:1', run: () => cmd.autoLayout('square') },
 ];
 
 export const matchSizeItems = (keepProportions: boolean): MenuItem[] => [

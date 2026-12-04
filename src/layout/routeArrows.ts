@@ -1,9 +1,9 @@
 // Route arrows around shapes (on request): each chosen arrow gets port anchors on the best pair of sides and bend
 // points along an obstacle-free right-angled route (orthoRoute). Arrows sharing a side of a shape are spread along it.
 // The result is ordinary elbow routing with waypoints: editable with the segment bars, undone by Reset route.
-import type { BoxElement, ConnectorElement, FlowDocument, HeadKind, Point } from '../model/types';
+import type { BoxElement, ConnectorElement, ContainerElement, FlowDocument, HeadKind, Point } from '../model/types';
 import { connectorPath, GAP, LEAD, localOutline, toWorld } from '../engine/connectors';
-import { makeLookup } from '../engine/render';
+import { containerHeader, makeLookup } from '../engine/render';
 import { STILL } from '../engine/animation';
 import { rayPolygon } from '../engine/shapes';
 import { countCrossings, markUsed, routeOrtho, segsOf, type Rect, type RouteEnd, type Seg } from './orthoRoute';
@@ -18,6 +18,17 @@ const isObstacle = (e: FlowDocument['elements'][number]): e is BoxElement => e.t
 function bounds(el: BoxElement): Rect {
   const cs = [{ x: 0, y: 0 }, { x: el.w, y: 0 }, { x: el.w, y: el.h }, { x: 0, y: el.h }].map((q) => toWorld(el, STILL, q));
   return { x0: Math.min(...cs.map((q) => q.x)), y0: Math.min(...cs.map((q) => q.y)), x1: Math.max(...cs.map((q) => q.x)), y1: Math.max(...cs.map((q) => q.y)) };
+}
+
+/**
+ * A container's title (drawn at its top-left, in its title bar) is an obstacle too, so no arrow runs through a title.
+ * The title's width is estimated from its text (generously), so the obstacle covers the title, not the whole top edge.
+ */
+function titleRect(e: ContainerElement): Rect | null {
+  if (!e.text.trim()) return null;
+  const h = Math.min(containerHeader(e), e.h);
+  const w = Math.min(e.w, e.text.length * e.textStyle.fontSize * 0.6 + 16);
+  return { x0: e.x, y0: e.y, x1: e.x + w, y1: e.y + h };
 }
 
 /** The side the elbow router reads from an anchor (resolveEnd's rule), so a saved route comes back exactly. */
@@ -105,7 +116,8 @@ export function routeArrowsAround(doc: FlowDocument, ids: string[], opts: { keep
   };
   const byId = new Map(doc.elements.map((e) => [e.id, e]));
   const boxes = doc.elements.filter(isObstacle);
-  const obstacles = boxes.map(bounds);
+  const titles = doc.elements.filter((e): e is ContainerElement => e.type === 'container').map(titleRect).filter((r): r is Rect => r !== null);
+  const obstacles = [...boxes.map(bounds), ...titles];
   // routes keep off container borders (an arrow along a dashed border is hard to see)
   const borders = doc.elements.filter((e) => e.type === 'container').map((e) => ({ x0: e.x, y0: e.y, x1: e.x + e.w, y1: e.y + e.h }));
   // straight room out of each shape before a turn: as the elbow router gives it (more where there is an arrowhead)

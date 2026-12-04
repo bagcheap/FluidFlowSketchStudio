@@ -15,9 +15,14 @@ export const NODE_GAP = 50; // between neighbours in a rank
 export const DECLUTTER_GAPS: LayoutOptions = { rankGap: 240, nodeGap: 160 };
 
 export function layered(boxes: LayoutBox[], edges: LayoutEdge[], dir: LayoutDir, opts: LayoutOptions = {}): Map<string, { x: number; y: number }> {
+  return layeredWithRanks(boxes, edges, dir, opts).pos;
+}
+
+/** The layered layout, also telling each box's rank (its row in the flow, from 0) and how many ranks there are. */
+export function layeredWithRanks(boxes: LayoutBox[], edges: LayoutEdge[], dir: LayoutDir, opts: LayoutOptions = {}): { pos: Map<string, { x: number; y: number }>; rank: Map<string, number>; nRanks: number } {
   const rankGap = opts.rankGap ?? RANK_GAP, nodeGap = opts.nodeGap ?? NODE_GAP;
   const out = new Map<string, { x: number; y: number }>();
-  if (!boxes.length) return out;
+  if (!boxes.length) return { pos: out, rank: new Map(), nRanks: 0 };
   const ids = boxes.map((b) => b.id);
   const index = new Map(ids.map((id, i) => [id, i]));
   const horizontal = dir === 'LR' || dir === 'RL';
@@ -153,5 +158,5 @@ export function layered(boxes: LayoutBox[], edges: LayoutEdge[], dir: LayoutDir,
     const c = centre.get(id)! - across(b) / 2 - minA;
     out.set(id, horizontal ? { x: a, y: c } : { x: c, y: a });
   }
-  return out;
+  return { pos: out, rank, nRanks };
 }

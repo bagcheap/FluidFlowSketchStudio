@@ -1,11 +1,13 @@
 // Auto-layout for a diagram: shapes, icons and pictures are arranged with the layered layout, following the arrows
 // between them. Containers are laid out inside-out: first each container's own contents (inside the container),
-// then the container is fitted and placed as one block with everything else at its level.
+// then the container is fitted and placed as one block with everything else at its level. "Fit to page" folds the
+// top level into bands for a landscape, portrait or square shape (fit.ts).
 import type { DiagramElement, FlowDocument } from '../model/types';
 import { elementBounds } from '../engine/render';
 import { containerHeader } from '../engine/render';
 import { CONTAINER_PAD, fitToContents, moveElements, parentOf, withMembers } from '../store/containers';
 import { DECLUTTER_GAPS, layered, type LayoutDir, type LayoutEdge, type LayoutOptions } from './layered';
+import { fitLayout, isFitTarget, type FitTarget } from './fit';
 import { routeArrowsAround } from './routeArrows';
 import { placeLabels } from './labels';
 
@@ -17,7 +19,7 @@ export const canLayout = (e: DiagramElement | undefined): boolean =>
  * Lay out `ids` (or, without ids, the whole diagram) in direction `dir`. The laid-out group keeps its top-left
  * corner where it was. `dirOf` can give a container its own direction (Mermaid `direction` inside a subgraph).
  */
-export function autoLayout(doc: FlowDocument, dir: LayoutDir, ids?: string[], dirOf?: (containerId: string) => LayoutDir | undefined, gaps?: LayoutOptions): FlowDocument {
+export function autoLayout(doc: FlowDocument, dir: LayoutDir | FitTarget, ids?: string[], dirOf?: (containerId: string) => LayoutDir | undefined, gaps?: LayoutOptions): FlowDocument {
   const scope = new Set((ids ?? doc.elements.map((e) => e.id)).filter((id) => canLayout(doc.elements.find((e) => e.id === id))));
   if (!scope.size) return doc;
   // the top of the scope: items whose container isn't itself being laid out
@@ -25,7 +27,7 @@ export function autoLayout(doc: FlowDocument, dir: LayoutDir, ids?: string[], di
   let out = doc;
   const done = new Set<string>();
 
-  const arrange = (members: string[], d: LayoutDir, origin: { x: number; y: number } | null) => {
+  const arrange = (members: string[], d: LayoutDir | FitTarget, origin: { x: number; y: number } | null) => {
     if (!members.length) return;
     // containers among them first, inside-out
     for (const id of members) {
@@ -35,7 +37,8 @@ export function autoLayout(doc: FlowDocument, dir: LayoutDir, ids?: string[], di
         const inner = e.members.filter((m) => canLayout(out.elements.find((x) => x.id === m)));
         if (inner.length) {
           const head = containerHeader(e);
-          arrange(inner, dirOf?.(id) ?? d, { x: e.x + CONTAINER_PAD, y: e.y + CONTAINER_PAD + head });
+          // (inside a container, a fit target lays out top to bottom for now)
+          arrange(inner, dirOf?.(id) ?? (isFitTarget(d) ? 'TB' : d), { x: e.x + CONTAINER_PAD, y: e.y + CONTAINER_PAD + head });
           out = fitToContents(out, id);
         }
       }
@@ -55,7 +58,8 @@ export function autoLayout(doc: FlowDocument, dir: LayoutDir, ids?: string[], di
       const step = c.seq?.f ? c.seq.f[0] + (c.seq.f[1] ?? 0) / 100 : undefined;
       if (a && b && a !== b) edges.push([a, b, step]);
     }
-    const pos = layered(members.map((id) => ({ id, w: bounds.get(id)!.w, h: bounds.get(id)!.h })), edges, d, gaps ?? DECLUTTER_GAPS);
+    const boxes = members.map((id) => ({ id, w: bounds.get(id)!.w, h: bounds.get(id)!.h }));
+    const pos = isFitTarget(d) ? fitLayout(boxes, edges, d, gaps ?? DECLUTTER_GAPS) : layered(boxes, edges, d, gaps ?? DECLUTTER_GAPS);
     const o = origin ?? {
       x: Math.min(...members.map((id) => bounds.get(id)!.x)),
       y: Math.min(...members.map((id) => bounds.get(id)!.y)),

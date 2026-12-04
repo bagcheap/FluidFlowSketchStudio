@@ -41,6 +41,7 @@ import { isSequence, parseSequence } from '../import/mermaidSequence';
 import { buildSequence } from '../import/sequenceBuild';
 import { autoLayout as layoutDoc } from '../layout/autoLayout';
 import type { LayoutDir } from '../layout/layered';
+import type { FitTarget } from '../layout/fit';
 import { colorLabel } from '../ui/colorNames';
 import { svgToIcon } from '../icons/svgToIcon';
 import { applyEdits, type EditOp, type PageView } from '../ai/edits';
@@ -608,8 +609,8 @@ export function tidyLabels() {
   U().toast(`Moved ${r.moved} arrow label${r.moved === 1 ? '' : 's'} to clearer spots`, 'success');
 }
 
-/** Auto-layout the selection (2+ items), or the whole diagram, in one direction. One undo step. */
-export function autoLayout(dir: LayoutDir) {
+/** Auto-layout the selection (2+ items), or the whole diagram: in one direction, or folded to fit a page shape. One undo step. */
+export function autoLayout(dir: LayoutDir | FitTarget) {
   const doc = D().doc;
   const sel = U().selection.filter((id) => getElement(doc, id)?.type !== 'connector');
   const ids = sel.length >= 2 ? withMembers(doc, sel) : undefined;
