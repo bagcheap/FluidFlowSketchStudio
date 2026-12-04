@@ -127,18 +127,13 @@ export function defaultKey(els: Els, id: string): SeqKey {
 }
 
 /**
- * The response step for a round trip, placed the way a request is: after the request, and after every playlist arrow
- * that arrives at the shape the response starts from (the responder's own work for this call). It goes in the first
- * free sub-step right after that point (4.1 after 4), so no other step moves; a whole step is used only when the
- * sub-steps are all taken.
+ * The response step for a round trip: right after its request. It goes in the first free sub-step after the request
+ * (4.1 after 4), so no other step moves; a whole step is used only when the sub-steps are all taken.
  */
 export function responseKey(els: Els, id: string): SeqKey | null {
   const c = arrowsOf(els).find((x) => x.id === id);
   if (!c?.seq?.f) return null;
-  let base = c.seq.f;
-  const arrival = arrivingKey(els, id, 'end');
-  if (arrival && cmpKey(arrival, base) > 0) base = arrival;
-  // right after that point: a sub-step (4.1 after 4) if there is one free, so no other step moves
+  const base = c.seq.f;
   const taken = entriesOf(els);
   const keys = new Set(taken.map((e) => keyText(e.key)));
   for (let s = 1; s <= 99 && base.length + 1 <= MAX_DEPTH + 1; s++) {

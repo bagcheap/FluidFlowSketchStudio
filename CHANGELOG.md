@@ -4,6 +4,11 @@ All notable changes to FlowSketch Studio, newest first. The same list appears in
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Each version has up to three groups: **Added** for new features, **Changed** for changes to existing behaviour, and **Fixed** for bug fixes.
 
+## [Unreleased]
+
+### Changed
+- **Replies go right after their request.** A round trip's response now plays in the first free sub-step after its request (such as 4.1), no matter what other arrows arrive at the shape it answers from. The check for replies placed too early is gone.
+
 ## [0.2.1] - 2026-12-04
 
 ### Changed

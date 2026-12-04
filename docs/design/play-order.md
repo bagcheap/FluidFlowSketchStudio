@@ -138,12 +138,8 @@ arrow carries its own playlist numbers, and label text has no effect on the anim
 
 ## Response placement
 
-- A response goes after its request, and after every playlist arrow that arrives at the shape it answers from (the
-  responder). A request follows the same rule with the arrow that leads into its start (`leadingKey`, both through
-  `arrivingKey`).
-- It goes in the first free sub-step right after that point (4.1 after 4; 3.2 when 3.1 is taken), so no other step
-  moves. A whole step is used only when every sub-step after that point is taken.
-- Check animation's `before-response` (info) flags a response that plays before one of those arrows; its fix moves it.
-- Consequence: a reply waits for a later arrow that arrives at the same shape. In the Entra diagram the replies to
-  steps 8 and 9 wait for step 17, the OBO exchange that arrives at Entra. That follows the rule as written; a reply that
-  should not wait would need its own rule.
+- A reply goes right after its request: in the first free sub-step after the request (4.1 after 4), so no other step
+  moves. A whole step is used only when every sub-step after the request is taken.
+- Other arrows that arrive at the same shape don't hold a reply back, so a reply can play before a later request to
+  that shape.
+
