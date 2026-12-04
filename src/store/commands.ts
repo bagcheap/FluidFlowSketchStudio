@@ -40,6 +40,7 @@ import { buildMermaid } from '../import/mermaidBuild';
 import { isSequence, parseSequence } from '../import/mermaidSequence';
 import { buildSequence } from '../import/sequenceBuild';
 import { autoLayout as layoutDoc } from '../layout/autoLayout';
+import { whileBusy } from './busy';
 import type { LayoutDir } from '../layout/layered';
 import type { FitTarget } from '../layout/fit';
 import { colorLabel } from '../ui/colorNames';
@@ -577,46 +578,54 @@ export function clearAllPlayOrder() {
  * waypoints that keep clear of every shape, and arrows sharing a side of a shape spread along it. One undo step.
  */
 export function routeArrows() {
-  const doc = D().doc;
-  const sel = U().selection.filter((id) => getElement(doc, id)?.type === 'connector');
-  const ids = sel.length ? sel : doc.elements.filter((e) => e.type === 'connector').map((e) => e.id);
-  const r = routeArrowsAround(doc, ids);
-  if (!r.routed) { U().toast('No arrows between two shapes to route', 'error'); return; }
-  D().commit(() => placeLabels(r.doc, ids).doc); // labels move to clear spots beside their new routes
-  const skipped = ids.length - r.routed;
-  U().toast(`Routed ${r.routed} arrow${r.routed === 1 ? '' : 's'} around shapes${skipped ? ` (${skipped} left as they were: not between two shapes, locked or no way through)` : ''}. Reset route on an arrow undoes its route.`);
+  void whileBusy(() => {
+    const doc = D().doc;
+    const sel = U().selection.filter((id) => getElement(doc, id)?.type === 'connector');
+    const ids = sel.length ? sel : doc.elements.filter((e) => e.type === 'connector').map((e) => e.id);
+    const r = routeArrowsAround(doc, ids);
+    if (!r.routed) { U().toast('No arrows between two shapes to route', 'error'); return; }
+    D().commit(() => placeLabels(r.doc, ids).doc); // labels move to clear spots beside their new routes
+    const skipped = ids.length - r.routed;
+    U().toast(`Routed ${r.routed} arrow${r.routed === 1 ? '' : 's'} around shapes${skipped ? ` (${skipped} left as they were: not between two shapes, locked or no way through)` : ''}. Reset route on an arrow undoes its route.`);
+  });
 }
 
 /** Arrange ▸ Spread out: push everything apart by 25 % (crowded pages), re-route the elbow arrows and tidy the labels. One undo step. */
 export function spreadOutPage(factor = 1.25) {
-  const doc = D().doc;
-  if (!doc.elements.some((e) => e.type !== 'connector')) return;
-  let d = spreadOut(doc, factor);
-  const elbows = d.elements.filter((e) => e.type === 'connector' && e.routing === 'elbow' && !e.locked).map((e) => e.id);
-  if (elbows.length) d = routeArrowsAround(d, elbows).doc;
-  d = placeLabels(d, []).doc;
-  D().commit(() => d);
-  U().toast('Spread out: everything has 25 % more room. Undo takes it back.', 'success');
+  void whileBusy(() => {
+    const doc = D().doc;
+    if (!doc.elements.some((e) => e.type !== 'connector')) return;
+    let d = spreadOut(doc, factor);
+    const elbows = d.elements.filter((e) => e.type === 'connector' && e.routing === 'elbow' && !e.locked).map((e) => e.id);
+    if (elbows.length) d = routeArrowsAround(d, elbows).doc;
+    d = placeLabels(d, []).doc;
+    D().commit(() => d);
+    U().toast('Spread out: everything has 25 % more room. Undo takes it back.', 'success');
+  });
 }
 
 /** Arrange ▸ Tidy arrow labels: move the labels of the selected arrows (or all) beside their arrows, clear of shapes, other labels and lines. */
 export function tidyLabels() {
-  const doc = D().doc;
-  const sel = U().selection.filter((id) => getElement(doc, id)?.type === 'connector');
-  const r = placeLabels(doc, sel);
-  if (!r.moved) { U().toast('The arrow labels are already clear'); return; }
-  D().commit(() => r.doc);
-  U().toast(`Moved ${r.moved} arrow label${r.moved === 1 ? '' : 's'} to clearer spots`, 'success');
+  void whileBusy(() => {
+    const doc = D().doc;
+    const sel = U().selection.filter((id) => getElement(doc, id)?.type === 'connector');
+    const r = placeLabels(doc, sel);
+    if (!r.moved) { U().toast('The arrow labels are already clear'); return; }
+    D().commit(() => r.doc);
+    U().toast(`Moved ${r.moved} arrow label${r.moved === 1 ? '' : 's'} to clearer spots`, 'success');
+  });
 }
 
 /** Auto-layout the selection (2+ items), or the whole diagram: in one direction, or folded to fit a page shape. One undo step. */
 export function autoLayout(dir: LayoutDir | FitTarget) {
-  const doc = D().doc;
-  const sel = U().selection.filter((id) => getElement(doc, id)?.type !== 'connector');
-  const ids = sel.length >= 2 ? withMembers(doc, sel) : undefined;
-  const next = layoutDoc(doc, dir, ids);
-  if (next === doc) { U().toast('Nothing to lay out: add some shapes first'); return; }
-  D().commit(() => next);
+  void whileBusy(() => {
+    const doc = D().doc;
+    const sel = U().selection.filter((id) => getElement(doc, id)?.type !== 'connector');
+    const ids = sel.length >= 2 ? withMembers(doc, sel) : undefined;
+    const next = layoutDoc(doc, dir, ids);
+    if (next === doc) { U().toast('Nothing to lay out: add some shapes first'); return; }
+    D().commit(() => next);
+  });
 }
 
 export function distribute(axis: 'h' | 'v') {

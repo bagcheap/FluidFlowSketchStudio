@@ -10,6 +10,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Fit to page.** Arrange ▸ Auto-layout diagram now has Fit to landscape (16:9), Fit to portrait (9:16) and Fit to square (1:1). The diagram is folded into bands so it comes out close to that shape, with the start of the flow at the top or left. A container's contents are folded too, where that leaves fewer crossing arrows.
 
 ### Fixed
+- **The pointer shows a wait cursor while a layout command runs.** Auto-layout, Route arrows around shapes, Spread out and Tidy arrow labels change the pointer to a wait icon until they finish, so a long layout no longer looks like a freeze.
 - **Auto-layout routes arrows around container titles**, so no arrow runs through a container's title.
 - **Auto-layout no longer distorts arrows.** After Arrange ▸ Auto-layout, the arrows that touch the moved shapes are routed again around them, instead of keeping their old bends and running across the diagram. Arrow labels move to clear spots. Locked arrows keep their bends.
 - **Auto-layout starts the flow at its first step.** The start of the play order sits at the top (top to bottom) or on the left (left to right), even when that shape comes last in the file.
