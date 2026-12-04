@@ -6,11 +6,15 @@
 export type LayoutDir = 'TB' | 'BT' | 'LR' | 'RL';
 export interface LayoutBox { id: string; w: number; h: number }
 export interface LayoutOptions { rankGap?: number; nodeGap?: number }
+/** An arrow between two boxes; the optional third value is its place in the flow (its play-order step), if any. */
+export type LayoutEdge = [string, string, number?];
 
 export const RANK_GAP = 80; // between ranks (along the flow)
 export const NODE_GAP = 50; // between neighbours in a rank
+/** Auto-layout's default: roomy enough that arrows and their labels don't crowd the boxes. */
+export const DECLUTTER_GAPS: LayoutOptions = { rankGap: 240, nodeGap: 160 };
 
-export function layered(boxes: LayoutBox[], edges: [string, string][], dir: LayoutDir, opts: LayoutOptions = {}): Map<string, { x: number; y: number }> {
+export function layered(boxes: LayoutBox[], edges: LayoutEdge[], dir: LayoutDir, opts: LayoutOptions = {}): Map<string, { x: number; y: number }> {
   const rankGap = opts.rankGap ?? RANK_GAP, nodeGap = opts.nodeGap ?? NODE_GAP;
   const out = new Map<string, { x: number; y: number }>();
   if (!boxes.length) return out;
@@ -22,29 +26,37 @@ export function layered(boxes: LayoutBox[], edges: [string, string][], dir: Layo
   const across = (b: LayoutBox) => (horizontal ? b.h : b.w);
   const box = new Map(boxes.map((b) => [b.id, b]));
 
-  // edges between known boxes, no self-loops, no duplicates
-  const seen = new Set<string>();
-  const es: [string, string][] = [];
-  for (const [a, b] of edges) {
+  // edges between known boxes, no self-loops, no duplicates (a repeat keeps the earlier step)
+  const seen = new Map<string, number>();
+  for (const [a, b, o] of edges) {
     if (a === b || !index.has(a) || !index.has(b)) continue;
-    const k = a + '\u0000' + b;
-    if (!seen.has(k)) { seen.add(k); es.push([a, b]); }
+    const k = a + '\u0000' + b, ord = o ?? Infinity;
+    seen.set(k, Math.min(seen.get(k) ?? Infinity, ord));
   }
+  const es: [string, string][] = [...seen.keys()].map((k) => k.split('\u0000') as [string, string]);
+  const orderOf = new Map(seen);
 
-  // 1. break cycles: reverse edges that close a cycle (DFS in input order)
-  const succ = new Map<string, string[]>(ids.map((id) => [id, []]));
-  for (const [a, b] of es) succ.get(a)!.push(b);
+  // 1. break cycles: reverse the edges that close a cycle. The walk starts at the flow's start (sources first, then
+  // the box whose arrow has the earliest step) and follows arrows in step order, so the arrows that come later in the
+  // flow (replies, returns) are the ones reversed.
+  const succ = new Map<string, { to: string; ord: number }[]>(ids.map((id) => [id, []]));
+  for (const [a, b] of es) succ.get(a)!.push({ to: b, ord: orderOf.get(a + '\u0000' + b)! });
+  for (const list of succ.values()) list.sort((x, y) => x.ord - y.ord || index.get(x.to)! - index.get(y.to)!);
+  const inCount = new Map(ids.map((id) => [id, 0]));
+  for (const [, b] of es) inCount.set(b, inCount.get(b)! + 1);
+  const firstStep = (id: string) => Math.min(Infinity, ...succ.get(id)!.map((e) => e.ord));
+  const roots = [...ids].sort((a, b) => (inCount.get(a)! === 0 ? 0 : 1) - (inCount.get(b)! === 0 ? 0 : 1) || firstStep(a) - firstStep(b) || index.get(a)! - index.get(b)!);
   const state = new Map<string, number>(); // 1 = on stack, 2 = done
   const back = new Set<string>();
   const visit = (v: string) => {
     state.set(v, 1);
-    for (const w of succ.get(v)!) {
+    for (const { to: w } of succ.get(v)!) {
       if (state.get(w) === 1) back.add(v + '\u0000' + w);
       else if (!state.get(w)) visit(w);
     }
     state.set(v, 2);
   };
-  for (const id of ids) if (!state.get(id)) visit(id);
+  for (const id of roots) if (!state.get(id)) visit(id);
   const dag: [string, string][] = es.map(([a, b]) => (back.has(a + '\u0000' + b) ? [b, a] : [a, b]));
 
   // 2. ranks: longest path from a source (Kahn's order)

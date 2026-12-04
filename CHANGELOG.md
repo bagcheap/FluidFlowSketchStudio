@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 - **Auto-layout no longer distorts arrows.** After Arrange ▸ Auto-layout, the arrows that touch the moved shapes are routed again around them, instead of keeping their old bends and running across the diagram. Arrow labels move to clear spots. Locked arrows keep their bends.
+- **Auto-layout starts the flow at its first step.** The start of the play order sits at the top (top to bottom) or on the left (left to right), even when that shape comes last in the file.
+- **Auto-layout leaves more room.** Ranks and neighbouring shapes are spaced further apart, so arrows and their labels no longer crowd the boxes.
 
 ## [0.2.4] - 2026-12-04
 

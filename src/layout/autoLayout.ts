@@ -5,7 +5,7 @@ import type { DiagramElement, FlowDocument } from '../model/types';
 import { elementBounds } from '../engine/render';
 import { containerHeader } from '../engine/render';
 import { CONTAINER_PAD, fitToContents, moveElements, parentOf, withMembers } from '../store/containers';
-import { layered, type LayoutDir, type LayoutOptions } from './layered';
+import { DECLUTTER_GAPS, layered, type LayoutDir, type LayoutEdge, type LayoutOptions } from './layered';
 import { routeArrowsAround } from './routeArrows';
 import { placeLabels } from './labels';
 
@@ -47,13 +47,15 @@ export function autoLayout(doc: FlowDocument, dir: LayoutDir, ids?: string[], di
       for (let cur = id, n = 0; cur && n < 100; cur = parentOf(out, cur)?.id ?? null, n++) if (set.has(cur)) return cur;
       return null;
     };
-    const edges: [string, string][] = [];
+    const edges: LayoutEdge[] = [];
     for (const c of out.elements) {
       if (c.type !== 'connector') continue;
       const a = levelOf(c.start.elementId), b = levelOf(c.end.elementId);
-      if (a && b && a !== b) edges.push([a, b]);
+      // the arrow's play-order step (e.g. 8.1 → 8.01) says where it falls in the flow
+      const step = c.seq?.f ? c.seq.f[0] + (c.seq.f[1] ?? 0) / 100 : undefined;
+      if (a && b && a !== b) edges.push([a, b, step]);
     }
-    const pos = layered(members.map((id) => ({ id, w: bounds.get(id)!.w, h: bounds.get(id)!.h })), edges, d, gaps);
+    const pos = layered(members.map((id) => ({ id, w: bounds.get(id)!.w, h: bounds.get(id)!.h })), edges, d, gaps ?? DECLUTTER_GAPS);
     const o = origin ?? {
       x: Math.min(...members.map((id) => bounds.get(id)!.x)),
       y: Math.min(...members.map((id) => bounds.get(id)!.y)),
