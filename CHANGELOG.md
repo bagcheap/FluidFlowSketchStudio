@@ -4,7 +4,7 @@ All notable changes to FlowSketch Studio, newest first. The same list appears in
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Each version has up to three groups: **Added** for new features, **Changed** for changes to existing behaviour, and **Fixed** for bug fixes.
 
-## [Unreleased]
+## [0.2.5] - 2026-12-04
 
 ### Added
 - **Clean up layout.** Arrange ▸ Clean up layout (also in the canvas right-click menu) tidies the whole page in one step, without re-laying it out. Overlapping shapes move apart, arrows that run through a shape are routed around it, and arrow labels move to clear spots. Shapes that don't overlap keep their places, and undo takes it all back.
