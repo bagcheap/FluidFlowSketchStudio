@@ -12,6 +12,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Changed
 - **Play-order sheets import from other spreadsheets.** Animation ▸ Import play order from a sheet… now reads sheets saved with semicolons (Excel in many European languages) and tab-separated text copied out of a spreadsheet, as well as commas.
 
+### Fixed
+- **Arrows no longer cut across an arrowhead when the layout routes them.** Auto-layout and Fit to page now prefer a route that goes round another arrow's head, so a line jump is never needed right at a tip.
+
 ## [0.2.6] - 2026-12-04
 
 ### Added
