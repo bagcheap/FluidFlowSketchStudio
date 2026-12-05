@@ -2,13 +2,13 @@
 // step) on round trips. Typing in a box sets the step through the same commit as the Inspector's Play order fields, so
 // undo, making room and the messages are the same. An overlay for editing only: nothing here is saved or exported.
 import { useEffect, useRef, useState } from 'react';
-import type { Point } from '../model/types';
+import type { ConnectorElement, Point } from '../model/types';
 import { keyText } from '../model/playlist';
 import { resolveConnectorAnim } from '../engine/animation';
 import { connectorPath, pointAt } from '../engine/connectors';
 import { makeLookup } from '../engine/render';
 import { isLifeline } from '../editor/hitTest';
-import { SEQ_BOX_MIN_ZOOM, setArrowStep } from '../store/commands';
+import { SEQ_BOX_MIN_ZOOM, revealBox, setArrowStep } from '../store/commands';
 import { useDoc } from '../store/docStore';
 import { useUI } from '../store/uiStore';
 
@@ -44,20 +44,67 @@ function StepBox({ id, ref_, leg, value, locked }: { id: string; ref_: string; l
 
 /** Screen size (px) of one pill: a request box, or request and response. Used to keep pills from covering each other. */
 const pillSize = (roundTrip: boolean) => ({ w: roundTrip ? 170 : 92, h: 30 });
+/** Order of request steps: [1] before [1, 10] before [2]. Shorter prefixes come first. */
+const compareSteps = (a: number[], b: number[]) => {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if (a[i] === undefined) return -1;
+    if (b[i] === undefined) return 1;
+    if (a[i] !== b[i]) return a[i] - b[i];
+  }
+  return 0;
+};
 /** Where along an arrow to try a pill, nearest the middle first. */
 const SLOTS = [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.18, 0.82];
 const overlaps = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) =>
   Math.abs(a.x - b.x) < (a.w + b.w) / 2 + 4 && Math.abs(a.y - b.y) < (a.h + b.h) / 2 + 4;
 
 export function SequenceBoxes() {
-  const [front, setFront] = useState<string | null>(null); // the pill last clicked: drawn on top of the others
+  const [front, setFront] = useState<string | null>(null); // the pill last clicked: drawn on top, and the focused one (halo)
   const on = useUI((s) => s.seqBoxes);
   const view = useUI((s) => s.view);
   const presentation = useUI((s) => s.presentation);
   const draft = useUI((s) => s.draft);
   const playOrderMode = useUI((s) => s.playOrderMode);
   const doc = useDoc((s) => s.doc);
-  if (!on || presentation || draft || playOrderMode || view.zoom < SEQ_BOX_MIN_ZOOM) return null; // too small to read when zoomed out
+  const active = on && !presentation && !draft && !playOrderMode;
+
+  // a click outside the pills clears the focused one
+  useEffect(() => {
+    if (!front) return;
+    const down = (e: PointerEvent) => { if (!(e.target as HTMLElement | null)?.closest?.('.seq-pill')) setFront(null); };
+    window.addEventListener('pointerdown', down, true);
+    return () => window.removeEventListener('pointerdown', down, true);
+  }, [front]);
+
+  // N / P move the focus to the next / previous numbered pill; Escape clears it. Runs before the shortcuts, so P is not the Pen tool here.
+  useEffect(() => {
+    if (!active || !front) return;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+      if (typing || e.metaKey || e.ctrlKey || e.altKey) return; // inside a box, keys are for typing
+      if (e.key === 'Escape') { setFront(null); return; }
+      const k = e.key.toLowerCase();
+      if (k !== 'n' && k !== 'p') return;
+      const numbered = doc.elements
+        .filter((c): c is ConnectorElement => c.type === 'connector' && !c.bar && !!c.seq?.f?.length && !isLifeline(c))
+        .sort((a, b) => compareSteps(a.seq!.f!, b.seq!.f!));
+      if (!numbered.length) return;
+      e.preventDefault(); e.stopPropagation();
+      const i = numbered.findIndex((c) => c.id === front);
+      const next = k === 'n'
+        ? (i < 0 ? numbered[0] : numbered[Math.min(i + 1, numbered.length - 1)])
+        : (i < 0 ? numbered[numbered.length - 1] : numbered[Math.max(i - 1, 0)]);
+      if (next.id === front) return; // at the end of the order
+      setFront(next.id);
+      const path = connectorPath(next, makeLookup(doc, null));
+      const at = pointAt(path, path.length * 0.5).pt;
+      revealBox(at.x, at.y, 0, 0);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [active, front, doc]);
+  if (!active || view.zoom < SEQ_BOX_MIN_ZOOM) return null; // too small to read when zoomed out
   const z = view.zoom;
   const toScreen = (p: Point): Point => ({ x: (p.x - view.x) * z, y: (p.y - view.y) * z });
   const placed: { x: number; y: number; w: number; h: number; id: string }[] = [];
@@ -85,7 +132,7 @@ export function SequenceBoxes() {
     pills.push({
       id: arrow.id,
       node: (
-        <div key={arrow.id} className="seq-pill no-canvas" style={{ left: p.x, top: p.y }}
+        <div key={arrow.id} className={`seq-pill no-canvas${front === arrow.id ? ' focused' : ''}`} style={{ left: p.x, top: p.y }}
           onPointerDownCapture={() => setFront(arrow.id)} onPointerDown={(e) => e.stopPropagation()}>
           <StepBox id={arrow.id} ref_={name} leg="f" value={arrow.seq?.f ? keyText(arrow.seq.f) : ''} locked={!!arrow.locked} />
           {roundTrip && <StepBox id={arrow.id} ref_={name} leg="b" value={arrow.seq?.b ? keyText(arrow.seq.b) : ''} locked={!!arrow.locked} />}
