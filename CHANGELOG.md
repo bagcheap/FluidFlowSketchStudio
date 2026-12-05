@@ -11,6 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Play-order sheet as an Excel workbook.** Export ▸ Play-order sheet (.xlsx) writes this page's arrows as a workbook, with a bold header, the header row frozen, and the step numbers stored as text, so 1.10 stays 1.10. Animation ▸ Import play order from a sheet… reads the workbook back as well as CSV files.
 
 ### Changed
+- **Play-order boxes take numbers only.** A step box accepts digits and a period; N and P step through the order instead of typing, and stepping centres the canvas on the focused pill.
 - **Play-order sheets import from other spreadsheets.** Animation ▸ Import play order from a sheet… now reads sheets saved with semicolons (Excel in many European languages) and tab-separated text copied out of a spreadsheet, as well as commas.
 
 ### Fixed
