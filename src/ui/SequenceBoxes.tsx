@@ -8,7 +8,7 @@ import { resolveConnectorAnim } from '../engine/animation';
 import { connectorPath, pointAt } from '../engine/connectors';
 import { makeLookup } from '../engine/render';
 import { isLifeline } from '../editor/hitTest';
-import { SEQ_BOX_MIN_ZOOM, centerOn, setArrowStep } from '../store/commands';
+import { SEQ_BOX_MIN_ZOOM, revealBox, setArrowStep } from '../store/commands';
 import { useDoc } from '../store/docStore';
 import { useUI } from '../store/uiStore';
 
@@ -26,12 +26,9 @@ function StepBox({ id, ref_, leg, value, locked }: { id: string; ref_: string; l
         value={text}
         placeholder={leg === 'f' ? 'out' : 'none'}
         disabled={locked}
-        inputMode="decimal"
-        onChange={(e) => setText(e.target.value.replace(/[^0-9.]/g, ''))} // numbers and a period only (1, 1.10)
+        onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           e.stopPropagation(); // typing here never runs a shortcut
-          // a play order is digits and periods: any other printable key is not typed (N and P are caught before this, to step)
-          if (e.key.length === 1 && !/[0-9.]/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) e.preventDefault();
           if (e.key === 'Enter') e.currentTarget.blur();
           if (e.key === 'Escape') { cancel.current = true; e.currentTarget.blur(); }
         }}
@@ -84,13 +81,11 @@ export function SequenceBoxes() {
     if (!active || !front) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      const inBox = !!t?.closest?.('.seq-pill');
-      const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable) && !inBox;
-      if (typing || e.metaKey || e.ctrlKey || e.altKey) return; // in another field, keys are for typing
-      if (e.key === 'Escape') { if (inBox) t!.blur(); setFront(null); return; }
+      const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+      if (typing || e.metaKey || e.ctrlKey || e.altKey) return; // inside a box, keys are for typing
+      if (e.key === 'Escape') { setFront(null); return; }
       const k = e.key.toLowerCase();
       if (k !== 'n' && k !== 'p') return;
-      if (inBox) t!.blur(); // N and P step from a box too, they never type into it
       const numbered = doc.elements
         .filter((c): c is ConnectorElement => c.type === 'connector' && !c.bar && !!c.seq?.f?.length && !isLifeline(c))
         .sort((a, b) => compareSteps(a.seq!.f!, b.seq!.f!));
@@ -103,7 +98,8 @@ export function SequenceBoxes() {
       if (next.id === front) return; // at the end of the order
       setFront(next.id);
       const path = connectorPath(next, makeLookup(doc, null));
-      centerOn(pointAt(path, path.length * 0.5).pt); // the pill in focus goes to the middle of the canvas
+      const at = pointAt(path, path.length * 0.5).pt;
+      revealBox(at.x, at.y, 0, 0);
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);

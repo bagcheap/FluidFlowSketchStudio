@@ -1,5 +1,5 @@
 // Editor commands shared by menus, keyboard shortcuts, toolbar and inspector.
-import type { Asset, BoxElement, DiagramBrief, ConnectorAnim, ConnectorElement, ContainerElement, DiagramElement, FlowDocument, IconAsset, Point, ShapeAnim, ShapeElement, ShapeKind, ToolStyle } from '../model/types';
+import type { Asset, BoxElement, DiagramBrief, ConnectorAnim, ConnectorElement, ContainerElement, DiagramElement, FlowDocument, IconAsset, ShapeAnim, ShapeElement, ShapeKind, ToolStyle } from '../model/types';
 import { SCHEMA_VERSION } from '../model/types';
 import { cycleFill, DEFAULT_ANIMATION, makeIcon, makeShape, newDocument, newSeed, SHAPE_DEFAULT_SIZE, uid, styleKey, withoutPlaySlot } from '../model/defaults';
 import { deleteElements, getElement, mapElements, selectionBounds, useDoc } from './docStore';
@@ -707,12 +707,6 @@ export function revealElement(id: string) {
   const el = getElement(D().doc, id);
   if (!el || el.type === 'connector') return;
   revealBox(el.x, el.y, el.w, el.h);
-}
-
-/** Pan so the point (document coordinates) is in the middle of the stage, at the current zoom. */
-export function centerOn(p: Point) {
-  const z = U().view.zoom;
-  U().setView({ x: p.x - stage.w / (2 * z), y: p.y - stage.h / (2 * z) });
 }
 
 /** Pan so the box (document coordinates) is in view, with a margin. Used for elements and for arrows' midpoints. */
