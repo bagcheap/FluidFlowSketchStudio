@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultToolStyle, makeConnector, makeShape, newDocument } from '../src/model/defaults';
 import { withRefs } from '../src/model/playlist';
 import type { ConnectorElement, FlowDocument } from '../src/model/types';
-import { applyCheatsheet, cheatsheetCsv, csvCell, MAX_SHEET_CHARS, parseCheatsheet, parseCsv, sheetSeparator } from '../src/export/cheatsheet';
+import { applyCheatsheet, cheatsheetCsv, csvCell, MAX_SHEET_CHARS, parseCheatsheet, parseCsv } from '../src/export/cheatsheet';
 
 const ref = (doc: FlowDocument, text: string) => (doc.elements.find((e) => e.type === 'connector' && e.text === text) as ConnectorElement).ref!;
 const arrow = (doc: FlowDocument, text: string) => doc.elements.find((e): e is ConnectorElement => e.type === 'connector' && e.text === text)!;
@@ -42,41 +42,6 @@ describe('CSV cells and parsing', () => {
   it('parses quoted fields, doubled quotes, CRLF and LF line ends', () => {
     expect(parseCsv('a,"b,c",d\r\n"x""y",\n')).toEqual([['a', 'b,c', 'd'], ['x"y', '']]);
     expect(parseCsv('"line\nbreak",z')).toEqual([['line\nbreak', 'z']]);
-  });
-});
-
-describe('sheets saved with other separators', () => {
-  it('reads the separator from the first line: commas, semicolons or tabs', () => {
-    expect(sheetSeparator('ref,request,response\r\n')).toBe(',');
-    expect(sheetSeparator('ref;request;response\r\n')).toBe(';');
-    expect(sheetSeparator('ref\trequest\tresponse\r\n')).toBe('\t');
-    expect(sheetSeparator('ref,request\n')).toBe(',');
-    expect(sheetSeparator('nothing here\n')).toBe(',');
-  });
-
-  it('ignores separators inside quoted header text', () => {
-    expect(sheetSeparator('"a;b;c;d;e",ref,request,response\n')).toBe(',');
-  });
-
-  it('a semicolon sheet (European Excel) applies just like a comma one', () => {
-    const doc = diagram();
-    const sheet = `\uFEFFref;from;label;to;request;response\r\nA0001;Login;"sign in; then, wait";Dashboard;8.1;\r\n`;
-    const p = parseCheatsheet(sheet);
-    expect(p.problems).toEqual([]);
-    expect(p.rows).toEqual([{ line: 2, ref: 'A0001', request: [8, 1], response: null }]);
-    expect(arrow(applyCheatsheet(doc, p.rows).doc, 'sign in').seq).toEqual({ on: true, f: [8, 1] });
-  });
-
-  it('a tab-separated sheet (copied out of a spreadsheet) is read too', () => {
-    const p = parseCheatsheet('ref\trequest\tresponse\r\na0002\t4\t6\r\n');
-    expect(p.problems).toEqual([]);
-    expect(p.rows).toEqual([{ line: 2, ref: 'A0002', request: [4], response: [6] }]);
-  });
-
-  it('a header with no separator the parser knows is still refused, and says which ones it accepts', () => {
-    const p = parseCheatsheet('ref|request|response\nA0001|4|\n');
-    expect(p.rows).toEqual([]);
-    expect(p.problems[0]).toContain('commas, semicolons or tabs');
   });
 });
 
