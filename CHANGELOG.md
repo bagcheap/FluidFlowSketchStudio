@@ -4,7 +4,7 @@ All notable changes to FlowSketch Studio, newest first. The same list appears in
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Each version has up to three groups: **Added** for new features, **Changed** for changes to existing behaviour, and **Fixed** for bug fixes.
 
-## [Unreleased]
+## [0.2.7] - 2026-12-06
 
 ### Added
 - **Play-order sheet as an Excel workbook.** Export ▸ Play-order sheet (.xlsx) writes this page's arrows as a workbook, with a bold header, the header row frozen, and the step numbers stored as text, so 1.10 stays 1.10. Animation ▸ Import play order from a sheet… reads the workbook back as well as CSV files.
