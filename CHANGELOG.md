@@ -7,7 +7,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
-- **Step through the play order from the keyboard.** With Show play order on arrows on, click a box to focus it (it gets a halo), then N moves to the next step and P to the previous one. Esc clears the focus.
 - **Play-order sheet as an Excel workbook.** Export ▸ Play-order sheet (.xlsx) writes this page's arrows as a workbook, with a bold header, the header row frozen, and the step numbers stored as text, so 1.10 stays 1.10. Animation ▸ Import play order from a sheet… reads the workbook back as well as CSV files.
 
 ### Changed

@@ -706,16 +706,11 @@ export function quickConnect(side: Side, srcId?: string, kind?: ShapeKind) {
 export function revealElement(id: string) {
   const el = getElement(D().doc, id);
   if (!el || el.type === 'connector') return;
-  revealBox(el.x, el.y, el.w, el.h);
-}
-
-/** Pan so the box (document coordinates) is in view, with a margin. Used for elements and for arrows' midpoints. */
-export function revealBox(bx: number, by: number, bw: number, bh: number) {
   const v = U().view, m = 40 / v.zoom;
   const vw = stage.w / v.zoom, vh = stage.h / v.zoom;
   let x = v.x, y = v.y;
-  if (bx - m < x) x = bx - m; else if (bx + bw + m > x + vw) x = bx + bw + m - vw;
-  if (by - m < y) y = by - m; else if (by + bh + m > y + vh) y = by + bh + m - vh;
+  if (el.x - m < x) x = el.x - m; else if (el.x + el.w + m > x + vw) x = el.x + el.w + m - vw;
+  if (el.y - m < y) y = el.y - m; else if (el.y + el.h + m > y + vh) y = el.y + el.h + m - vh;
   if (x !== v.x || y !== v.y) U().setView({ x, y });
 }
 

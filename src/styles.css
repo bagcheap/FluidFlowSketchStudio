@@ -547,7 +547,6 @@ code { font-size: 12px; }
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); pointer-events: auto; white-space: nowrap;
   font: 600 12px/1 Inter, system-ui, sans-serif;
 }
-.seq-pill.focused { box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 5px var(--accent); }
 .seq-pill-field { display: inline-flex; align-items: center; gap: 2px; }
 .seq-pill-field span { color: var(--accent); font-weight: 700; padding-left: 4px; }
 .seq-pill-field input {
