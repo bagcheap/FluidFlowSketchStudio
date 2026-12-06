@@ -10,15 +10,39 @@ export const CHEATSHEET_COLUMNS = ['ref', 'from', 'label', 'to', 'request', 'res
 export const MAX_SHEET_CHARS = 1_000_000;
 export const MAX_SHEET_ROWS = 5_000;
 
+/** A cell's text without line breaks or control characters (both sheet formats). */
+export function cleanCell(value: string): string {
+  return value.replace(/\r\n?|\n/g, ' ').replace(/[\u0000-\u0008\u000a-\u001f]/g, ' ');
+}
+
 /** One cell as CSV: quoted when it needs it, and text a spreadsheet would run as a formula is kept as plain text. */
 export function csvCell(value: string): string {
-  let s = value.replace(/\r\n?|\n/g, ' ').replace(/[\u0000-\u0008\u000a-\u001f]/g, ' ');
+  let s = cleanCell(value);
   if (/^[=+\-@\t]/.test(s)) s = `'${s}`;
   return /[",]/.test(s) || s !== s.trim() ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-/** RFC 4180-style parsing: quoted fields (with "" for a quote), commas, CRLF or LF line ends. */
-export function parseCsv(text: string): string[][] {
+export type SheetSeparator = ',' | ';' | '\t';
+
+/**
+ * The separator a sheet uses, read from its first line: the one that appears most there outside quotes. A comma when
+ * unsure. Semicolons come from spreadsheets saved in many European locales, tabs from copying cells out of one.
+ */
+export function sheetSeparator(text: string): SheetSeparator {
+  const counts: Record<SheetSeparator, number> = { ',': 0, ';': 0, '\t': 0 };
+  let quoted = false;
+  for (const ch of text) {
+    if (ch === '"') quoted = !quoted;
+    else if (ch === '\n' || ch === '\r') break;
+    else if (!quoted && (ch === ',' || ch === ';' || ch === '\t')) counts[ch]++;
+  }
+  let best: SheetSeparator = ',';
+  for (const s of [';', '\t'] as const) if (counts[s] > counts[best]) best = s;
+  return best;
+}
+
+/** RFC 4180-style parsing: quoted fields (with "" for a quote), the separator (a comma by default), CRLF or LF line ends. */
+export function parseCsv(text: string, sep: SheetSeparator = ','): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = '';
@@ -30,7 +54,7 @@ export function parseCsv(text: string): string[][] {
         if (text[i + 1] === '"') { cell += '"'; i++; } else quoted = false;
       } else cell += ch;
     } else if (ch === '"') quoted = true;
-    else if (ch === ',') { row.push(cell); cell = ''; }
+    else if (ch === sep) { row.push(cell); cell = ''; }
     else if (ch === '\n' || ch === '\r') {
       if (ch === '\r' && text[i + 1] === '\n') i++;
       row.push(cell); rows.push(row); row = []; cell = '';
@@ -53,19 +77,23 @@ export function sheetArrows(doc: FlowDocument): ConnectorElement[] {
     .sort((a, b) => (a.ref! < b.ref! ? -1 : a.ref! > b.ref! ? 1 : 0));
 }
 
-/** The cheatsheet for this page as CSV text (UTF-8 with a byte-order mark, so spreadsheets read accents right). */
-export function cheatsheetCsv(doc: FlowDocument): string {
+/** The cheatsheet for this page as rows of plain text: the header, then one row per arrow. Both formats write these. */
+export function cheatsheetTable(doc: FlowDocument): string[][] {
   const els = new Map(doc.elements.map((e) => [e.id, e]));
   const lines = sheetArrows(doc).map((c) => [
     c.ref!,
-    endText(els, c.start),
-    c.text ?? '',
-    endText(els, c.end),
+    cleanCell(endText(els, c.start)),
+    cleanCell(c.text ?? ''),
+    cleanCell(endText(els, c.end)),
     c.seq?.on && c.seq.f ? keyText(c.seq.f) : '', // blank = not in the play order
     c.seq?.on && c.seq.b ? keyText(c.seq.b) : '',
   ]);
-  const all = [[...CHEATSHEET_COLUMNS], ...lines];
-  return `﻿${all.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
+  return [[...CHEATSHEET_COLUMNS], ...lines];
+}
+
+/** The cheatsheet for this page as CSV text (UTF-8 with a byte-order mark, so spreadsheets read accents right). */
+export function cheatsheetCsv(doc: FlowDocument): string {
+  return `﻿${cheatsheetTable(doc).map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }
 
 /** One sheet row that makes sense on its own (the file is checked before anything is changed). */
@@ -79,17 +107,21 @@ function readStep(text: string): SeqKey | null | typeof BAD {
   return parseKey(text) ?? BAD;
 }
 
-/** Read a sheet: header first (ref, request and response must be there), then one row per arrow. Problems are reported with line numbers. */
+/** Read a CSV sheet (any of the separators). Problems are reported with line numbers. */
 export function parseCheatsheet(input: string): SheetParse {
   if (input.length > MAX_SHEET_CHARS) return { rows: [], problems: ['That file is too large to be a play-order sheet.'] };
-  const table = parseCsv(input.replace(/^﻿/, ''));
+  return parseSheetTable(parseCsv(input.replace(/^﻿/, ''), sheetSeparator(input)));
+}
+
+/** Read a sheet's rows (CSV or workbook): header first (ref, request and response must be there), then one row per arrow. */
+export function parseSheetTable(table: string[][]): SheetParse {
   if (table.length > MAX_SHEET_ROWS + 1) return { rows: [], problems: [`That sheet has more than ${MAX_SHEET_ROWS} rows.`] };
   const head = (table[0] ?? []).map((h) => h.trim().toLowerCase());
   const cRef = head.indexOf('ref');
   const cReq = head.indexOf('request');
   const cRes = head.indexOf('response');
   if (cRef < 0 || cReq < 0 || cRes < 0) {
-    return { rows: [], problems: ['The first row needs the columns ref, request and response (export a sheet to get them).'] };
+    return { rows: [], problems: ['The first row needs the columns ref, request and response, separated by commas, semicolons or tabs (export a sheet to get them).'] };
   }
   const rows: SheetRow[] = [];
   const problems: string[] = [];
