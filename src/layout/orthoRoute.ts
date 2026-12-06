@@ -13,12 +13,9 @@ const BEND = 40; // a turn costs as much as this many px of length
 const SHARE = 0.6; // running along a segment another route already uses costs this much extra per px
 const BORDER = 3; // running along a container's border (where the arrow is hard to see) costs this much extra per px
 export const CROSS = 160; // crossing another arrow costs as much as this many px of detour
-/** Within this many px of a route's end is its arrowhead; a crossing there is not allowed to be cheap (no line jump fits). */
-export const HEAD_ZONE = 40;
-const HEAD_CROSS = 1200; // a crossing in an arrowhead zone costs this much extra
 
 /** An axis-aligned piece of another arrow's route (for counting crossings). */
-export interface Seg { a: Point; b: Point; head?: boolean }
+export interface Seg { a: Point; b: Point }
 
 /** Does a–b (axis-aligned) properly cross s (axis-aligned, the other way)? Touching ends don't count. */
 export function segsCross(a: Point, b: Point, s: Seg): boolean {
@@ -31,13 +28,7 @@ export function segsCross(a: Point, b: Point, s: Seg): boolean {
 }
 
 /** The axis-aligned pieces of a route. */
-/** Distance from p to an axis-aligned piece a–b. */
-const distTo = (p: Point, a: Point, b: Point) => Math.hypot(p.x - Math.min(Math.max(p.x, Math.min(a.x, b.x)), Math.max(a.x, b.x)), p.y - Math.min(Math.max(p.y, Math.min(a.y, b.y)), Math.max(a.y, b.y)));
-/** A route's pieces (axis-aligned only), marked `head` where they lie within HEAD_ZONE of one of its ends. */
-export const segsOf = (pts: Point[]): Seg[] => {
-  const e0 = pts[0], e1 = pts[pts.length - 1];
-  return pts.slice(1).map((b, i) => ({ a: pts[i], b, head: distTo(e0, pts[i], b) <= HEAD_ZONE || distTo(e1, pts[i], b) <= HEAD_ZONE })).filter((s) => Math.abs(s.a.x - s.b.x) < 0.01 || Math.abs(s.a.y - s.b.y) < 0.01);
-};
+export const segsOf = (pts: Point[]): Seg[] => pts.slice(1).map((b, i) => ({ a: pts[i], b })).filter((s) => Math.abs(s.a.x - s.b.x) < 0.01 || Math.abs(s.a.y - s.b.y) < 0.01);
 
 /** How many times two sets of route pieces cross. */
 export function countCrossings(p: Seg[], q: Seg[]): number {
@@ -148,15 +139,7 @@ export function routeOrtho(s: RouteEnd, e: RouteEnd, obstacles: Rect[], used?: M
     const a = pt(n), b = pt(m), mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     return rs.some((r) => strictlyInside(mid, r)) ? -1 : m;
   };
-  // a crossing next to either end of this route (its own arrowhead) or of the other one is costed as a head crossing
-  const stepHead = (a: Point, b: Point) => distTo(S, a, b) <= HEAD_ZONE || distTo(E, a, b) <= HEAD_ZONE;
-  const crossCost = (a: Point, b: Point) => {
-    if (!cross.length) return 0;
-    const near = stepHead(a, b);
-    let c = 0;
-    for (const t of cross) if (segsCross(a, b, t)) c += CROSS + (near || t.head ? HEAD_CROSS : 0);
-    return c;
-  };
+  const crossCost = (a: Point, b: Point) => { if (!cross.length) return 0; let n = 0; for (const t of cross) if (segsCross(a, b, t)) n++; return n * CROSS; };
   const arrive = (dirIndex({ x: -e.dir.x, y: -e.dir.y })); // the last stretch runs into e
   const h = (n: number) => { const p = pt(n); return Math.abs(p.x - E.x) + Math.abs(p.y - E.y); };
   const best = new Float64Array(nx * ny * 4).fill(Infinity);
