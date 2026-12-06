@@ -13,7 +13,7 @@ export function filterFor(name: string): FileFilter[] {
   if (!ext) return [];
   const label: Record<string, string> = {
     flowsketch: 'FlowSketch diagram', flowsketchlib: 'FlowSketch icon library', gif: 'GIF image', png: 'PNG image',
-    jpg: 'JPEG image', jpeg: 'JPEG image', svg: 'SVG image', html: 'HTML page', webm: 'WebM video', mp4: 'MP4 video',
+    jpg: 'JPEG image', jpeg: 'JPEG image', svg: 'SVG image', html: 'HTML page', webm: 'WebM video', mp4: 'MP4 video', xlsx: 'Excel workbook', csv: 'CSV file',
   };
   return [{ name: label[ext] ?? ext.toUpperCase(), extensions: [ext] }];
 }
