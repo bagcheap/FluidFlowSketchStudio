@@ -142,7 +142,7 @@ export function TopBar() {
       { label: 'Arrow flow type → selection', disabled: !hasSel, sub: Object.entries(cmd.ARROW_PRESETS).map(([k, v]) => ({ label: k, run: () => cmd.applyAnimToSelection(undefined, v) })) },
       { label: 'Check animation…', note: 'find and fix problems', run: cmd.openAnimCheck },
       { label: 'Set play order…', note: 'click arrows in turn', run: cmd.startPlayOrder },
-      { label: 'Import play order from a sheet…', note: 'CSV or Excel, matched by arrow reference', run: () => void cmd.importCheatsheet() },
+      { label: 'Import play order from a sheet…', note: 'CSV, matched by arrow reference', run: () => void cmd.importCheatsheet() },
       { label: 'Show play order on arrows', note: 'F and B boxes you can type into', checked: ui.seqBoxes, run: cmd.toggleSequenceBoxes },
       { label: 'Play messages in order', note: 'one after another', run: cmd.playMessagesInOrder },
       { label: 'Play arrows together', run: cmd.playArrowsTogether },
@@ -206,7 +206,6 @@ export function TopBar() {
       { label: 'Mermaid flowchart (.mmd)', note: 'this page as text', run: () => void cmd.exportMermaid(false) },
       { label: 'Copy as Mermaid', run: () => void cmd.exportMermaid(true) },
       { label: 'Play-order cheatsheet (.csv)', note: 'one row per arrow', run: () => cmd.exportCheatsheet() },
-      { label: 'Play-order sheet (.xlsx)', note: 'Excel, Numbers, Sheets', run: () => cmd.exportCheatsheet('xlsx') },
     ];
   }
 

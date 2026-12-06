@@ -10,14 +10,9 @@ export const CHEATSHEET_COLUMNS = ['ref', 'from', 'label', 'to', 'request', 'res
 export const MAX_SHEET_CHARS = 1_000_000;
 export const MAX_SHEET_ROWS = 5_000;
 
-/** A cell's text without line breaks or control characters (both sheet formats). */
-export function cleanCell(value: string): string {
-  return value.replace(/\r\n?|\n/g, ' ').replace(/[\u0000-\u0008\u000a-\u001f]/g, ' ');
-}
-
 /** One cell as CSV: quoted when it needs it, and text a spreadsheet would run as a formula is kept as plain text. */
 export function csvCell(value: string): string {
-  let s = cleanCell(value);
+  let s = value.replace(/\r\n?|\n/g, ' ').replace(/[\u0000-\u0008\u000a-\u001f]/g, ' ');
   if (/^[=+\-@\t]/.test(s)) s = `'${s}`;
   return /[",]/.test(s) || s !== s.trim() ? `"${s.replace(/"/g, '""')}"` : s;
 }
@@ -77,23 +72,19 @@ export function sheetArrows(doc: FlowDocument): ConnectorElement[] {
     .sort((a, b) => (a.ref! < b.ref! ? -1 : a.ref! > b.ref! ? 1 : 0));
 }
 
-/** The cheatsheet for this page as rows of plain text: the header, then one row per arrow. Both formats write these. */
-export function cheatsheetTable(doc: FlowDocument): string[][] {
+/** The cheatsheet for this page as CSV text (UTF-8 with a byte-order mark, so spreadsheets read accents right). */
+export function cheatsheetCsv(doc: FlowDocument): string {
   const els = new Map(doc.elements.map((e) => [e.id, e]));
   const lines = sheetArrows(doc).map((c) => [
     c.ref!,
-    cleanCell(endText(els, c.start)),
-    cleanCell(c.text ?? ''),
-    cleanCell(endText(els, c.end)),
+    endText(els, c.start),
+    c.text ?? '',
+    endText(els, c.end),
     c.seq?.on && c.seq.f ? keyText(c.seq.f) : '', // blank = not in the play order
     c.seq?.on && c.seq.b ? keyText(c.seq.b) : '',
   ]);
-  return [[...CHEATSHEET_COLUMNS], ...lines];
-}
-
-/** The cheatsheet for this page as CSV text (UTF-8 with a byte-order mark, so spreadsheets read accents right). */
-export function cheatsheetCsv(doc: FlowDocument): string {
-  return `﻿${cheatsheetTable(doc).map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
+  const all = [[...CHEATSHEET_COLUMNS], ...lines];
+  return `﻿${all.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }
 
 /** One sheet row that makes sense on its own (the file is checked before anything is changed). */
@@ -107,14 +98,10 @@ function readStep(text: string): SeqKey | null | typeof BAD {
   return parseKey(text) ?? BAD;
 }
 
-/** Read a CSV sheet (any of the separators). Problems are reported with line numbers. */
+/** Read a sheet: header first (ref, request and response must be there), then one row per arrow. Problems are reported with line numbers. */
 export function parseCheatsheet(input: string): SheetParse {
   if (input.length > MAX_SHEET_CHARS) return { rows: [], problems: ['That file is too large to be a play-order sheet.'] };
-  return parseSheetTable(parseCsv(input.replace(/^﻿/, ''), sheetSeparator(input)));
-}
-
-/** Read a sheet's rows (CSV or workbook): header first (ref, request and response must be there), then one row per arrow. */
-export function parseSheetTable(table: string[][]): SheetParse {
+  const table = parseCsv(input.replace(/^﻿/, ''), sheetSeparator(input));
   if (table.length > MAX_SHEET_ROWS + 1) return { rows: [], problems: [`That sheet has more than ${MAX_SHEET_ROWS} rows.`] };
   const head = (table[0] ?? []).map((h) => h.trim().toLowerCase());
   const cRef = head.indexOf('ref');

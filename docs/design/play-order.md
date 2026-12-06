@@ -75,19 +75,6 @@ arrow carries its own playlist numbers, and label text has no effect on the anim
 - **Limits:** one page per sheet (playlists are per page). ≤1,000,000 characters, ≤5,000 rows.
 - Tests: `tests/cheatsheet.test.ts`. The table view inside the app is still to do.
 
-## Phase A and B: other spreadsheets
-
-- **Phase A (CSV reading):** the import takes semicolon-separated sheets (Excel in many European locales) and
-  tab-separated text (copied from a spreadsheet) as well as commas; the separator is read from the first line.
-  Export still writes commas. A CSV re-saved by a spreadsheet can still turn `1.10` into `1.1`; only the workbook keeps it.
-- **Phase B (Excel workbook):** Export ▸ Play-order sheet (.xlsx) writes `src/export/xlsx.ts`'s workbook (one sheet
-  "Play order", bold frozen header, step columns text-formatted, every cell an inline string). The import reads the first
-  sheet only (shared and inline strings, rich text without phonetic runs, numbers as their text), with a size limit,
-  a per-part and total unpacking limit, a 200-to-1 ratio cap, and a refusal for any DOCTYPE. Both formats read the same
-  rows (`cheatsheetTable` writes them, `parseSheetTable` reads them).
-- Checked with openpyxl and LibreOffice (written, re-saved by LibreOffice, read back to the same rows).
-- Still to do: all pages in one sheet, and the in-app table.
-
 ## What step 2 does (and what it leaves for later)
 
 - The renderer's schedule groups arrows by their step (`playSchedule` in `engine/render.ts`). Rule 8 is implemented as
