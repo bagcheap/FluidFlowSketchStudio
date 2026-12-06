@@ -71,6 +71,13 @@ export function SequenceBoxes() {
   const doc = useDoc((s) => s.doc);
   const active = on && !presentation && !draft && !playOrderMode;
 
+  // focusing a pill also selects its arrow, so the Inspector shows it (only with the Select tool: a drawing tool keeps its own selection)
+  const focusPill = (id: string) => {
+    setFront(id);
+    const u = useUI.getState();
+    if (u.tool === 'select') u.select([id]);
+  };
+
   // a click outside the pills clears the focused one
   useEffect(() => {
     if (!front) return;
@@ -101,7 +108,7 @@ export function SequenceBoxes() {
         ? (i < 0 ? numbered[0] : numbered[Math.min(i + 1, numbered.length - 1)])
         : (i < 0 ? numbered[numbered.length - 1] : numbered[Math.max(i - 1, 0)]);
       if (next.id === front) return; // at the end of the order
-      setFront(next.id);
+      focusPill(next.id);
       const path = connectorPath(next, makeLookup(doc, null));
       centerOn(pointAt(path, path.length * 0.5).pt); // the pill in focus goes to the middle of the canvas
     };
@@ -137,7 +144,7 @@ export function SequenceBoxes() {
       id: arrow.id,
       node: (
         <div key={arrow.id} className={`seq-pill no-canvas${front === arrow.id ? ' focused' : ''}`} style={{ left: p.x, top: p.y }}
-          onPointerDownCapture={() => setFront(arrow.id)} onPointerDown={(e) => e.stopPropagation()}>
+          onPointerDownCapture={() => focusPill(arrow.id)} onPointerDown={(e) => e.stopPropagation()}>
           <StepBox id={arrow.id} ref_={name} leg="f" value={arrow.seq?.f ? keyText(arrow.seq.f) : ''} locked={!!arrow.locked} />
           {roundTrip && <StepBox id={arrow.id} ref_={name} leg="b" value={arrow.seq?.b ? keyText(arrow.seq.b) : ''} locked={!!arrow.locked} />}
         </div>
